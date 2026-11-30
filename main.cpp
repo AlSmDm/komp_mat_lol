@@ -4,8 +4,8 @@
 
 int main() {
     Model model;
-    model.model_check();
-    // light_time_check();
+    // model.model_check();
+    light_time_check();
     // doppler_check();
     return 0;
 }

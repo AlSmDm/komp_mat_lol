@@ -53,15 +53,6 @@ def main():
     ax.set_title('Погрешности интервалов light time')
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
-    #
-    # ax = axes[2]
-    # ax.hist(err_t32, bins=50, alpha=0.6, label='Δt32')
-    # ax.hist(err_t21, bins=50, alpha=0.6, label='Δt21')
-    # ax.set_xlabel('Погрешность, с')
-    # ax.set_ylabel('Частота')
-    # ax.set_title('Распределение погрешностей')
-    # ax.legend(fontsize=8)
-    # ax.grid(True, alpha=0.3)
 
     plt.tight_layout()
     plt.savefig('light_time_error.png', dpi=300)

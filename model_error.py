@@ -18,12 +18,14 @@ def plot_comparison_model(t, pos_err, vel_err):
     ax1.plot(t, pos_err, label='pos', color='blue')
     ax1.set_ylabel("|dr|, км")
     ax1.set_xlabel("Время, мин")
+    ax1.set_title('Сравнение вычисленной позиции Messenger')
     ax1.grid()
     ax1.legend()
 
     ax2.plot(t, vel_err, label='vel', color='red')
     ax2.set_ylabel("|dv|, км/с")
     ax2.set_xlabel("Время, мин")
+    ax2.set_title('Сравнение вычисленной скорости Messenger')
     ax2.grid()
     ax2.legend()
 
