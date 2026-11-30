@@ -1,0 +1,22 @@
+#ifndef TWO_WAY_DOPPLER_H
+#define TWO_WAY_DOPPLER_H
+
+#include "ramp_reader.h"
+#include "EOP_getter.h"
+#include "DSN_getter.h"
+#include "vec.h"
+#include "cubic_spline.h"
+
+double compute_two_way_doppler(const EOP_getter& eop,
+                               const DSN_getter& dsn, 
+                               const cubic_spline<Vec>& mes_states,
+                               const ramp_reader& ramp_reader, 
+                               double t3,
+                               double Tc,
+                               double ref_freq,
+                               int rec_id,
+                               int tr_id);
+
+void doppler_check();
+
+#endif
