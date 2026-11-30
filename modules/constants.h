@@ -193,7 +193,7 @@ constexpr double AU = 149597870.7;
 constexpr double RADIUS_MERCURY = 2440.0 / AU;
 
 constexpr double P0 = 0.00000456;
-constexpr double CR = 1.3;
+constexpr double CR = 1.7;
 constexpr double MESSENGER_AREA = 7.475;
 constexpr double MESSENGER_MASS = 700.0;
 

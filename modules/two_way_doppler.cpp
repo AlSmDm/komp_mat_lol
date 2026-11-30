@@ -18,7 +18,6 @@ double integrate_ramps(const ramp_reader& ramps, double_double t1s, double_doubl
     if (ind_start < 0 || ind_end < 0 || ind_end < ind_start) {
         throw std::runtime_error("compute_two_way_doppler: ramps not found for interval");
     }
-    std::cerr << "ind_start = " << ind_start << ", ind_end = " << ind_end << std::endl;
 
     double integral = 0.0;
     double sum_W = 0.0;
@@ -41,7 +40,6 @@ double integrate_ramps(const ramp_reader& ramps, double_double t1s, double_doubl
         double s = integral + seg;
         e = (s - integral) - seg;
         integral = s;
-        std::cerr << "ind = " << i << ", freq = " << freq << ", Wi = " << Wi << ", ramp = " << ramp << ", start_freq = " << start_freq;
     }
     
     if (std::abs(sum_W - W) > 1.0e-8) {
@@ -51,7 +49,6 @@ double integrate_ramps(const ramp_reader& ramps, double_double t1s, double_doubl
         throw std::runtime_error(err_msg.str());
     }
 
-    std::cerr << "integral = " << integral << ", sum_W = " << sum_W << ", W = " << W << std::endl;
     return integral;
 }
 
@@ -78,11 +75,6 @@ double compute_two_way_doppler(const EOP_getter& eop,
     double_double t1e_tai = tt2tai(et2tt(t1e_et));
 
     double result = (ref_freq - integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id) / Tc) * M2;
-
-    std::cerr << "ref_freq = " << ref_freq << ", result = " << result << std::endl;
-    std::cerr << "t1s_tai = " << t1s_tai.get_double() << ", t1e_tai = " << t1e_tai.get_double() << std::endl;
-    std::cerr << "t1s_et = " << t1s_et << ", t1e_et = " << t1e_et << std::endl;
-    std::cerr << "recv_id = " << rec_id << ", tr_id = " << tr_id << std::endl << std::endl;
 
     return result;
 }
@@ -124,11 +116,9 @@ void doppler_check() {
 
     State mes0 = Model::referenceState(start_et);
     cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, start_et, end_et, h);
-    int count = 0;
 
     std::string line;
-    while (std::getline(in, line) && count < 10) {
-        count++;
+    while (std::getline(in, line)) {
         if (line.empty()) continue;
 
         std::istringstream ss(line);
@@ -159,8 +149,7 @@ void doppler_check() {
                                             t3_et, comp_time, ref_freq,
                                             recv_id, trans_id);
 
-        // std::cerr << std::fixed << std::setprecision(15);
-        std::cerr << "F2 = " << F2 << ", obs = " << obs << ", F2 - obs = " << F2 - obs << std::endl << std::endl;
+        out << F2 << " " << obs << " " << F2 - obs << '\n';
     }
 
     kclear_c();

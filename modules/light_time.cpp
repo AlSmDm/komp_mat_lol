@@ -143,7 +143,7 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
         double tau23_new = (mes_pos - dsn_pos3).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
-            double gm = body_masses[i].gm; // в км^3/с^2!
+            double gm = body_masses[i].gm;
             if (gm == 0.0) continue;
 
             Vec r3 = dsn_pos3 - states3[i].p;
