@@ -1,0 +1,290 @@
+#include "model.h"
+
+extern "C" {
+    #include "SpiceUsr.h"
+    #include "sofa.h"
+    #include "sofam.h"
+}
+
+#include <iostream>
+#include <fstream>
+#include <cmath>
+
+Vec Model::comp_sun_pressure(Vec pos, double et) {
+    std::array<State, body_masses.size()> states = get_state(et);
+
+    Vec from_sun = pos - states[0].p;
+    double d_sun = from_sun.norm();
+    Vec to_sun_unit = -from_sun / d_sun;
+    Vec to_merc = states[1].p - pos;
+    
+    double proj = to_merc.dot(to_sun_unit);
+    Vec perp_vec = to_merc - proj * to_sun_unit;
+    double perp_dist = perp_vec.norm();
+
+    if (proj > 0.0 && proj < d_sun && perp_dist < RADIUS_MERCURY) {
+        return {0.0, 0.0, 0.0};
+    }
+
+    double inv_r3 = 1.0 / (d_sun * d_sun * d_sun);
+    double factor = P0 * CR * AU * AU / 1000 * inv_r3 * MESSENGER_AREA / MESSENGER_MASS;
+    return from_sun * factor;
+}
+
+Vec Model::comp_merc_acc_mods(Vec pos, double et) {
+    double d = et / DAY;
+    double T = d / 36525.0;
+
+    double M1 = (174.791086 + 4.092335 * d) * DD2R;
+    double M2 = (349.582171 + 8.184670 * d) * DD2R;
+    double M3 = (164.373257 + 12.277005 * d) * DD2R;
+    double M4 = (339.164343 + 16.369340 * d) * DD2R;
+    double M5 = (153.955429 + 20.461675 * d) * DD2R;
+
+    double a0 = (281.0097 - 0.0328 * T) * DD2R;
+    double b0 = (61.4143 - 0.0049 * T) * DD2R;
+    double W = 329.5469 + 6.1385025 * d
+        + 0.00993822 * std::sin(M1)
+        - 0.00104581 * std::sin(M2)
+        - 0.00010280 * std::sin(M3)
+        - 0.00002364 * std::sin(M4)
+        - 0.00000532 * std::sin(M5);
+    W *= DD2R;
+
+    double M2C[3][3];
+    iauIr(M2C);
+    iauRz(-W, M2C);
+    iauRx(-90.0 * DD2R + b0, M2C);
+    iauRz(-90.0 * DD2R - a0, M2C);
+
+    Vec AU_pos = pos / AU;
+    double pos_arr[3] = {AU_pos.x, AU_pos.y, AU_pos.z};
+    double merc_pos[3] = {0.0, 0.0, 0.0};
+    iauTrxp(M2C, pos_arr, merc_pos);
+
+    double acc[3] = {0.0, 0.0, 0.0};
+    shGravCalculate(grav, merc_pos[0], merc_pos[1], merc_pos[2], acc);
+    double modifications[3] = {0.0, 0.0, 0.0};
+    iauRxp(M2C, acc, modifications);
+
+    Vec result = {modifications[0], modifications[1], modifications[2]};
+    result = result * AU / DAY / DAY;
+
+    return result;
+}
+
+Vec Model::eih(Vec pos, Vec vel, int index,
+               const std::array<State, body_masses.size()>& states)
+{
+    const int N = body_masses.size();
+    Vec first_part{0.0, 0.0, 0.0};
+    double PhiA = 0.0;
+
+    std::array<Vec, N> a_Newton{};
+    std::array<Vec, N> dAB{};
+    std::array<double, N> rAB{};
+
+    for (int i = 0; i < N; ++i) {
+        if (i == index) continue;
+
+        dAB[i] = states[i].p - pos;
+        rAB[i] = dAB[i].norm();
+
+        a_Newton[i] = body_masses[i].gm * dAB[i] / (rAB[i] * rAB[i] * rAB[i]);
+        PhiA += body_masses[i].gm / rAB[i];
+        first_part += a_Newton[i];
+    }
+
+    Vec second_part{0.0, 0.0, 0.0};
+    for (int i = 0; i < N; ++i) {
+        if (i == index) continue;
+
+        double PhiB = 0.0;
+        for (int j = 0; j < N; ++j) {
+            if (i == j) continue;
+            PhiB += body_masses[j].gm / (states[i].p - states[j].p).norm();
+        }
+
+        Vec nAB = dAB[i] / rAB[i];
+        double nv = nAB.dot(states[i].v);
+
+        double part =
+            vel.dot(vel)
+            + 2.0 * states[i].v.dot(states[i].v)
+            - 4.0 * vel.dot(states[i].v)
+            - 1.5 * nv * nv
+            - 4.0 * PhiA
+            - PhiB
+            + 0.5 * (states[i].p - pos).dot(a_Newton[i]);
+
+        second_part += a_Newton[i] * part;
+    }
+
+    Vec third_part{0.0, 0.0, 0.0};
+    for (int i = 0; i < N; ++i) {
+        if (i == index) continue;
+
+        Vec nAB = dAB[i] / rAB[i];
+        third_part += (vel - states[i].v)
+                * (body_masses[i].gm / (rAB[i] * rAB[i])
+                * nAB.dot(4.0 * vel - 3.0 * states[i].v));
+    }
+
+    Vec fourth_part{0.0, 0.0, 0.0};
+    for (int i = 0; i < N; ++i) {
+        if (i == index) continue;
+        fourth_part += a_Newton[i] * (body_masses[i].gm / rAB[i]);
+    }
+
+    return first_part + (second_part + third_part + 3.5 * fourth_part) / (C * C);
+}
+
+State Model::deriv(double et, const State& mes_state) {
+    std::array<State, body_masses.size()> states = get_state(et);
+    Vec mes_pos_ssb = mes_state.p + states[1].p;
+    Vec mes_vel_ssb = mes_state.v + states[1].v;
+    Vec mes_acc_ssb = eih(mes_pos_ssb, mes_vel_ssb, MESSENGER, states);
+    Vec merc_acc = eih(states[1].p, states[1].v, MERCURY, states);
+    Vec mes_acc_merc = mes_acc_ssb - merc_acc;
+    mes_acc_merc += comp_merc_acc_mods(mes_state.p, et);
+    mes_acc_merc += comp_sun_pressure(mes_pos_ssb, et);
+    return {mes_state.v, mes_acc_merc};
+}
+
+Model::Model() {
+    grav = shGravCreate(160, body_masses[1].gm / AU / AU / AU * DAY * DAY, RADIUS_MERCURY);
+    shGravLoadCoefficients(grav, HARMONICS_FILE.c_str());
+    shGravSetCoefficientC(grav, 0, 0, 0.0);
+    shGravSetCoefficientS(grav, 0, 0, 0.0);
+}
+
+std::array<State, body_masses.size()> Model::get_state(double et) {
+    std::array<State, body_masses.size()> states{};
+    double state[6];
+    double lt;
+
+    for (std::size_t i = 0; i < body_masses.size(); ++i) {
+        spkezr_c(
+            body_masses[i].name,
+            et,
+            "J2000",
+            "NONE",
+            "SOLAR SYSTEM BARYCENTER",
+            state,
+            &lt
+        );
+
+        states[i] = {
+            {state[0], state[1], state[2]},
+            {state[3], state[4], state[5]}
+        };
+    }
+
+    return states;
+}
+
+State Model::referenceState(double et) {
+    double state[6];
+    double lt;
+
+    spkezr_c(
+        "MESSENGER",
+        et,
+        "J2000",
+        "NONE",
+        "MERCURY",
+        state,
+        &lt
+    );
+
+    return {
+        {state[0], state[1], state[2]},
+        {state[3], state[4], state[5]}
+    };
+}
+
+State Model::rk8_step(double et, const State& mes_state, double h) {
+    std::array<State, 13> k{};
+    for (int i = 0; i < 13; ++i) {
+        State yn = {mes_state.p, mes_state.v};
+        for (int j = 0; j <= i; ++j) {
+            yn.p += h * RK8_a[i][j] * k[j].p;
+            yn.v += h * RK8_a[i][j] * k[j].v;
+        }
+        k[i] = deriv(et + RK8_c[i] * h, yn);
+    }
+
+    State result = {mes_state.p, mes_state.v};
+    for (int i = 0; i < 13; ++i) {
+        result.p += h * RK8_b[i] * k[i].p;
+        result.v += h * RK8_b[i] * k[i].v;
+    }
+    return result;
+}
+
+cubic_spline<Vec> Model::build_orbit_spline(const State& mes0, double et0,
+                                           double et_max, double h)
+{
+    std::vector<double> t_nodes;
+    std::vector<Vec>    pos_nodes;
+
+    State cur = mes0;
+    double et = et0;
+    t_nodes.push_back(et);
+    pos_nodes.push_back(cur.p);
+
+    while (et <= et_max) {
+        cur = rk8_step(et, cur, h);
+        et += h;
+        t_nodes.push_back(et);
+        pos_nodes.push_back(cur.p);
+    }
+
+    cubic_spline<Vec> spline(t_nodes, pos_nodes);
+    spline.build();
+    return spline;
+}
+
+void Model::model_check() {
+    furnsh_c("files/de442t.bsp");
+    furnsh_c("files/msgr_final.bsp");
+
+    double et0 = (JD0 - J2000) * DAY;
+    double et_cur = et0;
+    double et_max = et0 + 20 * 3600;
+    double h = 60.0;
+
+    State mes = referenceState(et0);
+
+    double max_err_r = 0.0;
+    double max_err_v = 0.0;
+
+    std::cout << "Start writing..." << std::endl;
+
+    std::ofstream out;
+    out.open("model comparison.txt");
+
+    while (et_cur < et_max) {
+        mes = rk8_step(et_cur, mes, h);
+        et_cur += h;
+        State mes_ref = referenceState(et_cur);
+
+        Vec err_p = mes.p - mes_ref.p;
+        Vec err_v = mes.v - mes_ref.v;
+        if (out.is_open()) {
+            out << (et_cur - et0) / 60 << " "
+                << err_p.norm() << " "
+                << err_v.norm() << std::endl;
+        }
+        if (err_p.norm() > max_err_r) max_err_r = err_p.norm();
+        if (err_v.norm() > max_err_v) max_err_v = err_v.norm();
+    }
+
+    out.close();
+    std::cout << "File has been written" << std::endl;
+
+    std::cout << "max |dr| = " << max_err_r << " km" << std::endl;
+    std::cout << "max |dv| = " << max_err_v << " km/s" << std::endl;
+
+    kclear_c();
+}
