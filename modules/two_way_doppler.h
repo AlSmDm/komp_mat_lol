@@ -7,10 +7,10 @@
 #include "vec.h"
 #include "cubic_spline.h"
 
-double compute_two_way_doppler(const EOP_getter& eop,
-                               const DSN_getter& dsn, 
-                               const cubic_spline<Vec>& mes_states,
-                               const ramp_reader& ramp_reader, 
+double compute_two_way_doppler(const EOP_getter &eop,
+                               const DSN_getter &dsn,
+                               const cubic_spline<Vec> &mes_states,
+                               const ramp_reader &ramp_reader,
                                double t3,
                                double Tc,
                                double ref_freq,
@@ -18,5 +18,9 @@ double compute_two_way_doppler(const EOP_getter& eop,
                                int tr_id);
 
 void doppler_check();
+
+double integrate_ramps(const ramp_reader &ramps,
+                       double_double t1s, double_double t1e,
+                       double W, int tr_id);
 
 #endif

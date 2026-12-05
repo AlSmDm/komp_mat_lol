@@ -15,10 +15,10 @@ private:
     Vec comp_sun_pressure(Vec pos, double et);
     Vec eih(Vec pos, Vec vel, int index,
             const std::array<State, body_masses.size()>& states);
-    State deriv(double et, const State& mes_state);
 
 public:
     Model();
+    State deriv(double et, const State& mes_state);
     static std::array<State, body_masses.size()> get_state(double et);
     static State referenceState(double et);
     State rk8_step(double et, const State& mes_state, double h);
