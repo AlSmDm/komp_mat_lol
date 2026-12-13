@@ -225,6 +225,7 @@ void light_time_check() {
     }
 
     const double h = 60.0;
+    Model model;
 
     std::string line;
     while (std::getline(in, line)) {
@@ -243,7 +244,6 @@ void light_time_check() {
         double_double t3 = jd2et(t3_jdb);
         double et_start = (t3 - 500.0).get_double();
         double et_end = t3.get_double();
-        Model model;
         State mes0 = Model::referenceState(et_start);
         cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, et_start, et_end, h);
         

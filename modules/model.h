@@ -24,6 +24,8 @@ public:
     State rk8_step(double et, const State& mes_state, double h);
     cubic_spline<Vec> build_orbit_spline(const State& mes0, double et0,
                                         double et_max, double h);
+    cubic_spline<Vec> build_ref_orbit_spline(double et0, double et_max, 
+                                            double h);
     void model_check();
 };
 

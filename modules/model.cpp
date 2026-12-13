@@ -28,7 +28,7 @@ Vec Model::comp_sun_pressure(Vec pos, double et) {
 
     double inv_r3 = 1.0 / (d_sun * d_sun * d_sun);
     double factor = P0 * CR * AU * AU / 1000 * inv_r3 * MESSENGER_AREA / MESSENGER_MASS;
-    return {0.0, 0.0, 0.0};
+    return factor * from_sun;
 }
 
 Vec Model::comp_merc_acc_mods(Vec pos, double et) {
@@ -70,7 +70,7 @@ Vec Model::comp_merc_acc_mods(Vec pos, double et) {
     Vec result = {modifications[0], modifications[1], modifications[2]};
     result = result * AU / DAY / DAY;
 
-    return {0.0, 0.0, 0.0};
+    return result;
 }
 
 Vec Model::eih(Vec pos, Vec vel, int index,

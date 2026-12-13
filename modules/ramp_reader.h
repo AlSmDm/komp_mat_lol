@@ -19,7 +19,6 @@ class ramp_reader {
 public:
     void initialize(const std::string& filename);
     rampTuple get_ramp(int station_id, std::size_t i) const;
-    int num_ramps(int station_id) const;
     std::pair<int,int> find_ramps(int station_id, double_double s_tai, double_double e_tai) const;
 };
 
