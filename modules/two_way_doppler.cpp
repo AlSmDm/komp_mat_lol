@@ -69,7 +69,10 @@ double compute_two_way_doppler(const EOP_getter& eop,
     LightTimeResult start = solve_light_time(eop, dsn, mes_states, rec_id, tr_id, t3s_et);
     double t1s_et = start.t1;
     double t1e_et = end.t1;
-    double W = Tc - ((t3e_et - t1e_et) - (t3s_et - t1s_et));
+    double round_trip_start = start.tau12 + start.tau23;
+    double round_trip_end = end.tau12 + end.tau23;
+
+    double W = Tc - (round_trip_end - round_trip_start);
     
     double_double t1s_tai = tt2tai(et2tt(t1s_et));
     double_double t1e_tai = tt2tai(et2tt(t1e_et));
@@ -105,17 +108,7 @@ void doppler_check() {
     }
 
     Model model;
-    const double h = 60.0;
-    double_double start_tai(2455643.0, -0.20480902777777774);
-    start_tai = start_tai - 500 / DAY;
-    double start_et = jd2et(tai2tt(start_tai)).get_double();
-
-    double_double end_tai(2455644.0, 0.18405671296296292);
-    end_tai = end_tai + 200 / DAY;
-    double end_et = jd2et(tai2tt(end_tai)).get_double();
-
-    State mes0 = Model::referenceState(start_et);
-    cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, start_et, end_et, h);
+    const double h = 10.0;
 
     std::string line;
     while (std::getline(in, line)) {
@@ -139,9 +132,17 @@ void doppler_check() {
 
         if (data_type_id != 12) { continue; }
 
+        comp_time /= 1000.0;
+
         double_double t3_tai(t3_1, t3_2);
         double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id).get_double();
-        comp_time /= 1000;
+
+        double start_et = t3_et - 500.0;
+        double end_et = t3_et + 10.0;
+
+        State mes0 = Model::referenceState(start_et);
+        cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, start_et, end_et, h);
+
         double ref_freq = 16777.216 * ref_freq_int + 0.001 * ref_freq_frac;
         double obs = obs_int + obs_frac * 1e-9;
 
