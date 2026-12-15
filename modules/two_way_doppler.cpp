@@ -155,3 +155,51 @@ void doppler_check() {
 
     kclear_c();
 }
+
+std::pair<double, Vec6>
+compute_two_way_doppler_with_deriv(
+        const EOP_getter& eop,
+        const DSN_getter& dsn,
+        const cubic_spline<VariationalState>& aug_states,
+        const ramp_reader& ramps,
+        double t3,
+        double Tc,
+        double ref_freq,
+        int rec_id,
+        int tr_id)
+{
+    double t3e_et = t3 + Tc / 2.0;
+    double t3s_et = t3 - Tc / 2.0;
+
+    LightTimeDeriv end = solve_light_time_deriv(
+        eop, dsn, aug_states, rec_id, tr_id, t3e_et);
+    LightTimeDeriv start = solve_light_time_deriv(
+        eop, dsn, aug_states, rec_id, tr_id, t3s_et);
+
+    double t1s_et = start.t1;
+    double t1e_et = end.t1;
+
+    double round_trip_start = start.tau12 + start.tau23;
+    double round_trip_end   = end.tau12   + end.tau23;
+
+    double W = Tc - (round_trip_end - round_trip_start);
+
+    double_double t1s_tai = tt2tai(et2tt(t1s_et));
+    double_double t1e_tai = tt2tai(et2tt(t1e_et));
+
+    double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id);
+    double F = (ref_freq - I / Tc) * M2;
+
+    // Derivative:
+    //   dI/dbeta_j = f(t1e) dt1e_j - f(t1s) dt1s_j
+    double f_e = ramps.frequency_at(tr_id, t1e_tai);
+    double f_s = ramps.frequency_at(tr_id, t1s_tai);
+
+    Vec6 dF{};
+    for (int j = 0; j < 6; ++j) {
+        double dI = f_e * end.dt1[j] - f_s * start.dt1[j];
+        dF[j] = -M2 / Tc * dI;
+    }
+
+    return {F, dF};
+}

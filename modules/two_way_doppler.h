@@ -6,6 +6,7 @@
 #include "DSN_getter.h"
 #include "vec.h"
 #include "cubic_spline.h"
+#include "fit_types.h"
 
 double compute_two_way_doppler(const EOP_getter &eop,
                                const DSN_getter &dsn,
@@ -16,6 +17,17 @@ double compute_two_way_doppler(const EOP_getter &eop,
                                double ref_freq,
                                int rec_id,
                                int tr_id);
+
+std::pair<double, Vec6> compute_two_way_doppler_with_deriv(
+        const EOP_getter& eop,
+        const DSN_getter& dsn,
+        const cubic_spline<VariationalState>& aug_states,
+        const ramp_reader& ramps,
+        double t3,
+        double Tc,
+        double ref_freq,
+        int rec_id,
+        int tr_id);
 
 void doppler_check();
 

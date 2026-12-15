@@ -204,6 +204,165 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     return {t1, tau12, t2, tau23, t3, uplink_iter + 1, downlink_iter + 1};
 }
 
+namespace {
+
+inline Vec mat3_vec(const Mat3& M, const Vec& v) {
+    return {
+        M[0][0]*v.x + M[0][1]*v.y + M[0][2]*v.z,
+        M[1][0]*v.x + M[1][1]*v.y + M[1][2]*v.z,
+        M[2][0]*v.x + M[2][1]*v.y + M[2][2]*v.z
+    };
+}
+
+inline Vec3 phi_p_col(const Mat6& phi, int j) {
+    return {phi[0][j], phi[1][j], phi[2][j]};
+}
+
+} // namespace
+
+LightTimeDeriv solve_light_time_deriv(
+        const EOP_getter& eop,
+        const DSN_getter& dsn,
+        const cubic_spline<VariationalState>& aug_states,
+        int receiver_id,
+        int transmitter_id,
+        double t3,
+        double tol,
+        int max_iter)
+{
+    LightTimeDeriv res;
+    res.t3 = t3;
+
+    // ---------- DOWNLINK ----------
+    Vec dsn_pos3 = get_dsn_ssb_pos(eop, dsn, t3, receiver_id);
+    auto states3 = Model::get_state(t3);
+
+    double tau23 = 0.0;
+    int dl_iter = 0;
+
+    for (; dl_iter < max_iter; ++dl_iter) {
+        double t2 = t3 - tau23;
+        auto node2 = aug_states.get(t2);
+        auto states2 = Model::get_state(t2);
+        Vec mes_pos = node2.s.p + states2[MERCURY].p;
+
+        double tau23_new = (mes_pos - dsn_pos3).norm() / C;
+
+        for (std::size_t i = 0; i < body_masses.size(); ++i) {
+            double gm = body_masses[i].gm;
+            if (gm == 0.0) continue;
+            Vec r3 = dsn_pos3 - states3[i].p;
+            Vec r2 = mes_pos - states2[i].p;
+            Vec r23 = r3 - r2;
+            double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
+            double rel = (2.0 * gm / (C * C * C)) * std::log(
+                (r3.norm() + r2.norm() + r23.norm() + term) /
+                (r2.norm() + r3.norm() - r23.norm() + term));
+            tau23_new += rel;
+        }
+
+        if (std::abs(tau23_new - tau23) < tol) {
+            tau23 = tau23_new;
+            break;
+        }
+        tau23 = tau23_new;
+    }
+
+    double t2 = t3 - tau23;
+    auto node2 = aug_states.get(t2);
+    auto states2 = Model::get_state(t2);
+    Vec mes_pos2 = node2.s.p + states2[MERCURY].p;
+    Vec v2 = node2.s.v;                  // KA velocity at t2
+
+    // n23 = (r_KA - r_station) / |...|
+    Vec n23 = (mes_pos2 - dsn_pos3);
+    n23 = n23 / n23.norm();
+
+    // ---------- UPLINK ----------
+    double tau12 = tau23;
+    int ul_iter = 0;
+
+    for (; ul_iter < max_iter; ++ul_iter) {
+        double t1 = t2 - tau12;
+        auto states1 = Model::get_state(t1);
+        Vec dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
+        double tau12_new = (mes_pos2 - dsn_pos1).norm() / C;
+
+        for (std::size_t i = 0; i < body_masses.size(); ++i) {
+            double gm = body_masses[i].gm;
+            if (gm == 0.0) continue;
+            Vec r2 = mes_pos2 - states2[i].p;
+            Vec r1 = dsn_pos1 - states1[i].p;
+            Vec r12 = r2 - r1;
+            double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
+            double rel = (2.0 * gm / (C * C * C)) * std::log(
+                (r2.norm() + r1.norm() + r12.norm() + term) /
+                (r1.norm() + r2.norm() - r12.norm() + term));
+            tau12_new += rel;
+        }
+
+        if (std::abs(tau12_new - tau12) < tol) {
+            tau12 = tau12_new;
+            break;
+        }
+        tau12 = tau12_new;
+    }
+
+    double t1 = t2 - tau12;
+
+    // ---------- DERIVATIVES wrt beta ----------
+    // t2 = t3 - tau23, t3 fixed => dt2_j = -dtau23_j
+    // tau23 = |r_KA(t2) - r_dsn3| / c + rel
+    // dtau23_j = n23 . (dr_KA/dbeta_j + v2 * dt2_j) / c + rel_deriv
+    // In Newtonian approximation:
+    //   dtau23_j = n23 . Phi_p_j / (c + n23 . v2)
+    //
+    // Let's write it in a clean form:
+    //   dtau23_j = (n23 . Phi_p_j) / (c + n23 . v2)
+
+    Vec dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
+    auto states1 = Model::get_state(t1);
+    Vec v1 = states1[0].v;  // approximate: use Sun velocity? better use dsn_state_ter.v
+    // Actually station velocity: use DSN_getter::get_state
+    {
+        State st = dsn.get_state(transmitter_id);
+        // st.v is in km/day (from the code: vx / 1000 / 365.25)
+        v1 = {st.v.x / DAY, st.v.y / DAY, st.v.z / DAY};
+    }
+
+    Vec n12 = (mes_pos2 - dsn_pos1);
+    n12 = n12 / n12.norm();
+
+    double denom23 = C + n23.dot(v2);
+    double denom12 = C - n12.dot(v1);
+
+    for (int j = 0; j < 6; ++j) {
+        Vec3 phi_p = phi_p_col(node2.phi, j);
+        Vec phi_p_v = to_vec(phi_p);
+
+        double dtau23_j = n23.dot(phi_p_v) / denom23;
+        res.dtau23[j] = dtau23_j;
+        res.dt2[j] = -dtau23_j;
+
+        double num12 = n12.dot(phi_p_v)
+                     - n12.dot(v2 - v1) * dtau23_j;
+        double dtau12_j = num12 / denom12;
+
+        res.dtau12[j] = dtau12_j;
+        res.dt1[j] = res.dt2[j] - dtau12_j;
+    }
+
+    res.t1 = t1;
+    res.tau12 = tau12;
+    res.t2 = t2;
+    res.tau23 = tau23;
+    res.t3 = t3;
+    res.uplink_iter = ul_iter + 1;
+    res.downlink_iter = dl_iter + 1;
+
+    return res;
+}
+
 void light_time_check() {
     furnsh_c("files/de442t.bsp");
     furnsh_c("files/msgr_final.bsp");

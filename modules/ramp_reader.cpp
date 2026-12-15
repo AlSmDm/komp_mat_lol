@@ -94,3 +94,19 @@ std::pair<int,int> ramp_reader::find_ramps(int station_id, double_double s_tai, 
     return { binary_search(station_id, s_tai),
              binary_search(station_id, e_tai) };
 }
+
+#include "constants.h"
+
+double ramp_reader::frequency_at(int station_id, double_double x_tai) const {
+    if (!initialized) {
+        throw std::runtime_error("ramp_reader: not initialized\n");
+    }
+    const auto& ramps = ramps_by_dsn.at(station_id);
+    int idx = binary_search(station_id, x_tai);
+    if (idx < 0) {
+        throw std::runtime_error("ramp_reader::frequency_at: no ramp for time");
+    }
+    auto [t_start, t_end, id, f0, rate] = ramps.at(idx);
+    double dt_sec = (x_tai - t_start).get_double() * DAY;
+    return f0 + rate * dt_sec;
+}
