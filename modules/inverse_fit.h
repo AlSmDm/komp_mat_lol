@@ -1,15 +1,10 @@
 #ifndef INVERSE_FIT_H
 #define INVERSE_FIT_H
 
-#include "constants.h"
-#include "vec.h"
-#include "fit_types.h"
 #include "EOP_getter.h"
 #include "DSN_getter.h"
-#include "ramp_reader.h"
 
-struct Observation
-{
+struct Observation {
     double t3_et;
     double Tc;
     double ref_freq;

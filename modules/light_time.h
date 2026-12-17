@@ -4,7 +4,7 @@
 #include "EOP_getter.h"
 #include "DSN_getter.h"
 #include "double_double.h"
-#include "fit_types.h"
+#include "vec.h"
 
 template <typename T>
 class cubic_spline;
@@ -25,35 +25,22 @@ struct LightTimeResult {
     double t2{};
     double tau23{};
     double t3{};
-    int uplink_iter{};
-    int downlink_iter{};
-};
-
-struct LightTimeDeriv : LightTimeResult {
     Vec6 dt1{};
     Vec6 dt2{};
     Vec6 dtau12{};
     Vec6 dtau23{};
+    int uplink_iter{};
+    int downlink_iter{};
 };
 
 LightTimeResult solve_light_time(const EOP_getter& eop,
                            const DSN_getter& dsn,
-                           const cubic_spline<Vec>& mes_states,
+                           const cubic_spline<State>& mes_states,
                            int reciever_id,
                            int transmitter_id,
                            double t3,
                            double tol=1e-11,
                            int max_iter=50);
-
-LightTimeDeriv solve_light_time_deriv(
-        const EOP_getter& eop,
-        const DSN_getter& dsn,
-        const cubic_spline<VariationalState>& aug_states,
-        int receiver_id,
-        int transmitter_id,
-        double t3,
-        double tol = 1e-11,
-        int max_iter = 50);                           
 
 void light_time_check();
 

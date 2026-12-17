@@ -52,34 +52,49 @@ double integrate_ramps(const ramp_reader& ramps, double_double t1s, double_doubl
     return integral;
 }
 
-double compute_two_way_doppler(const EOP_getter& eop,
-                               const DSN_getter& dsn, 
-                               const cubic_spline<Vec>& mes_states,
-                               const ramp_reader& ramps, 
-                               double t3,
-                               double Tc,
-                               double ref_freq,
-                               int rec_id,
-                               int tr_id)
+std::pair<double, Vec6> compute_two_way_doppler(
+        const EOP_getter& eop,
+        const DSN_getter& dsn,
+        const cubic_spline<State>& states,
+        const ramp_reader& ramps,
+        double t3,
+        double Tc,
+        double ref_freq,
+        int rec_id,
+        int tr_id)
 {
     double t3e_et = t3 + Tc / 2.0;
     double t3s_et = t3 - Tc / 2.0;
-    
-    LightTimeResult end = solve_light_time(eop, dsn, mes_states, rec_id, tr_id, t3e_et);
-    LightTimeResult start = solve_light_time(eop, dsn, mes_states, rec_id, tr_id, t3s_et);
+
+    LightTimeResult end = solve_light_time(
+        eop, dsn, states, rec_id, tr_id, t3e_et);
+    LightTimeResult start = solve_light_time(
+        eop, dsn, states, rec_id, tr_id, t3s_et);
+
     double t1s_et = start.t1;
     double t1e_et = end.t1;
+
     double round_trip_start = start.tau12 + start.tau23;
     double round_trip_end = end.tau12 + end.tau23;
 
     double W = Tc - (round_trip_end - round_trip_start);
-    
+
     double_double t1s_tai = tt2tai(et2tt(t1s_et));
     double_double t1e_tai = tt2tai(et2tt(t1e_et));
 
-    double result = (ref_freq - integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id) / Tc) * M2;
+    double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id);
+    double F = (ref_freq - I / Tc) * M2;
 
-    return result;
+    double f_e = ramps.frequency_at(tr_id, t1e_tai);
+    double f_s = ramps.frequency_at(tr_id, t1s_tai);
+
+    Vec6 dF{};
+    for (int j = 0; j < 6; ++j) {
+        double dI = f_e * end.dt1[j] - f_s * start.dt1[j];
+        dF[j] = -M2 / Tc * dI;
+    }
+
+    return {F, dF};
 }
 
 void doppler_check() {
@@ -137,16 +152,15 @@ void doppler_check() {
         double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id).get_double();
 
         double start_et = t3_et - 500.0;
-        double end_et   = t3_et + 10.0;
+        double end_et = t3_et + 10.0;
+
+        State mes0 = Model::referenceState(start_et);
+        cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et, end_et, h);
 
         double ref_freq = 16777.216 * ref_freq_int + 0.001 * ref_freq_frac;
         double obs      = obs_int + obs_frac * 1e-9;
 
-        model.set_srp_enabled(true);
-        State mes0 = Model::referenceState(start_et);
-        cubic_spline<Vec> mes_states =
-            model.build_orbit_spline(mes0, start_et, end_et, h);
-        double F2 = compute_two_way_doppler(eop, dsn, mes_states, ramps,
+        auto [F2, l] = compute_two_way_doppler(eop, dsn, mes_states, ramps, 
                                             t3_et, comp_time, ref_freq,
                                             recv_id, trans_id);
         out << F2 << " " << obs << " " << (F2 - obs) << '\n';
@@ -162,50 +176,4 @@ void doppler_check() {
     }
 
     kclear_c();
-}
-
-std::pair<double, Vec6>
-compute_two_way_doppler_with_deriv(
-        const EOP_getter& eop,
-        const DSN_getter& dsn,
-        const cubic_spline<VariationalState>& aug_states,
-        const ramp_reader& ramps,
-        double t3,
-        double Tc,
-        double ref_freq,
-        int rec_id,
-        int tr_id)
-{
-    double t3e_et = t3 + Tc / 2.0;
-    double t3s_et = t3 - Tc / 2.0;
-
-    LightTimeDeriv end = solve_light_time_deriv(
-        eop, dsn, aug_states, rec_id, tr_id, t3e_et);
-    LightTimeDeriv start = solve_light_time_deriv(
-        eop, dsn, aug_states, rec_id, tr_id, t3s_et);
-
-    double t1s_et = start.t1;
-    double t1e_et = end.t1;
-
-    double round_trip_start = start.tau12 + start.tau23;
-    double round_trip_end   = end.tau12   + end.tau23;
-
-    double W = Tc - (round_trip_end - round_trip_start);
-
-    double_double t1s_tai = tt2tai(et2tt(t1s_et));
-    double_double t1e_tai = tt2tai(et2tt(t1e_et));
-
-    double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id);
-    double F = (ref_freq - I / Tc) * M2;
-
-    double f_e = ramps.frequency_at(tr_id, t1e_tai);
-    double f_s = ramps.frequency_at(tr_id, t1s_tai);
-
-    Vec6 dF{};
-    for (int j = 0; j < 6; ++j) {
-        double dI = f_e * end.dt1[j] - f_s * start.dt1[j];
-        dF[j] = -M2 / Tc * dI;
-    }
-
-    return {F, dF};
 }

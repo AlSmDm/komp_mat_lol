@@ -1,20 +1,3 @@
-#!/usr/bin/env python3
-"""
-Построение графиков по результатам обратной подгонки орбиты MESSENGER.
-
-Ожидаемые входные файлы в текущей директории:
-    fit_iter_0_residuals.csv, fit_iter_1_residuals.csv, ...
-        заголовок: t3_et,residual
-    fit_summary.txt
-        заголовок: iter rms factor dx0 dy0 dz0 dvx0 dvy0 dvz0
-
-Запуск:
-    python3 plot_fit.py
-    python3 plot_fit.py --dir path/to/results
-    python3 plot_fit.py --last-only      # только первая и последняя итерация
-    python3 plot_fit.py --iters 0,3,5,9  # конкретные итерации
-"""
-
 import argparse
 import glob
 import os
@@ -22,14 +5,8 @@ import re
 import sys
 
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")     # без GUI; поменяйте на TkAgg, если нужен интерактив
 import matplotlib.pyplot as plt
 
-
-# --------------------------------------------------------------------------
-# Загрузка
-# --------------------------------------------------------------------------
 
 def load_residuals(path):
     """Читает CSV с двумя колонками: t3_et, residual."""
@@ -87,10 +64,6 @@ def find_iterations(directory):
     found.sort()
     return found
 
-
-# --------------------------------------------------------------------------
-# Графики
-# --------------------------------------------------------------------------
 
 def plot_residuals_all(directory, out, selected=None, t0=None,
                        ylim=None, log_y=False):
@@ -333,18 +306,15 @@ def main():
     elif args.last_only:
         selected = [all_iters[0], all_iters[-1]]
     else:
-        selected = None  # все
+        selected = None
 
-    # --- 1. Невязки по времени, отдельные подграфики ---
     plot_residuals_all(args.dir, os.path.join(args.out, "residuals_by_iter.png"),
                        selected=selected, t0=args.t0, ylim=args.ylim,
                        log_y=args.log_y)
 
-    # --- 2. Невязки на одних осях ---
     if selected is not None:
         overlay_iters = set(selected)
     elif len(all_iters) > 6:
-        # если много итераций — показываем подмножество
         step = max(1, len(all_iters) // 6)
         overlay_iters = set(all_iters[::step])
         overlay_iters.add(last_iter)
@@ -355,12 +325,10 @@ def main():
                            iters_show=overlay_iters,
                            t0=args.t0, ylim=args.ylim)
 
-    # --- 3. Гистограмма невязок последней итерации ---
     plot_residuals_hist(args.dir,
                         os.path.join(args.out, "residuals_hist_last.png"),
                         last_iter)
 
-    # --- 4. Сводка ---
     summary_path = os.path.join(args.dir, "fit_summary.txt")
     if os.path.exists(summary_path):
         s = load_summary(summary_path)
@@ -368,7 +336,6 @@ def main():
         plot_delta_norm(s, os.path.join(args.out, "delta_norm.png"))
         plot_delta_components(s, os.path.join(args.out, "delta_components.png"))
 
-        # текстовый отчёт
         print("\n=== Summary ===")
         print(f"{'iter':>4} {'RMS (Hz)':>12} {'factor':>8} "
               f"{'|Δr| km':>12} {'|Δv| km/s':>14}")
