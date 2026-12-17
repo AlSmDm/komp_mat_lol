@@ -4,17 +4,12 @@ extern "C" {
     #include "SpiceUsr.h"
     #include "sofa.h"
     #include "sofam.h"
-    // если в shGrav есть готовая гессиана — объявите её:
-    // void shGravHessian(ShGrav g, double x, double y, double z, double H[3][3]);
 }
 
 #include <iostream>
 #include <fstream>
 #include <cmath>
 
-// Слабый символ: если shGravHessian не определена — она вернёт нули.
-// Реализацию аналитической гессианы сферических гармоник нужно
-// добавить в shGrav (см. пояснение в конце).
 __attribute__((weak))
 void shGravHessian(ShGrav, double, double, double, double H[3][3]) {
     for (int i = 0; i < 3; ++i)
@@ -48,11 +43,12 @@ inline void mat3_add_scaled(Mat3& A, const Mat3& B, double s) {
             A[i][j] += s * B[i][j];
 }
 
-} // namespace
+}
 
 // ============ existing: comp_sun_pressure, comp_merc_acc_mods ============
 
 Vec Model::comp_sun_pressure(Vec pos, double et) {
+    if (!srp_enabled_) return {0.0, 0.0, 0.0};
     std::array<State, body_masses.size()> states = get_state(et);
 
     Vec from_sun = pos - states[0].p;
@@ -336,6 +332,7 @@ void Model::eih_jacobians(Vec pos, Vec vel, int index,
 
 void Model::comp_sun_pressure_jacobian(Vec pos, double et, Mat3& A) {
     A = Mat3{};
+    if (!srp_enabled_) return;
     std::array<State, body_masses.size()> states = get_state(et);
 
     Vec from_sun = pos - states[0].p;
@@ -359,7 +356,6 @@ void Model::comp_sun_pressure_jacobian(Vec pos, double et, Mat3& A) {
     double ny = from_sun.y / d_sun;
     double nz = from_sun.z / d_sun;
 
-    // ∂a/∂r = K * (I/r³ - 3 d d^T / r⁵) = K/r³ * (I - 3 n n^T)
     double c1 = K * inv_r3;
     double c2 = 3.0 * K * inv_r5;
 
@@ -412,8 +408,6 @@ void Model::comp_merc_acc_mods_jacobian(Vec pos, double et, Mat3& A) {
     double H[3][3] = {{0,0,0},{0,0,0},{0,0,0}};
     shGravHessian(grav, merc_pos[0], merc_pos[1], merc_pos[2], H);
 
-    // A_J2000 = M2C^T * H * M2C / DAY^2
-    // Сначала H * M2C
     double HM[3][3];
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j) {
@@ -422,7 +416,7 @@ void Model::comp_merc_acc_mods_jacobian(Vec pos, double et, Mat3& A) {
                 s += H[i][k] * M2C[k][j];
             HM[i][j] = s;
         }
-    // Затем M2C^T * HM
+        
     double M2C_T[3][3];
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 3; ++j)
@@ -473,7 +467,6 @@ VariationalState Model::deriv_aug(double et, const VariationalState& y) {
     VariationalState out;
     out.s = {y.s.v, mes_acc};
 
-    // Jacobians A = ∂a/∂r, B = ∂a/∂v
     Mat3 A{}, B{};
 
     Mat3 A_eih{}, B_eih{};
@@ -492,7 +485,7 @@ VariationalState Model::deriv_aug(double et, const VariationalState& y) {
     // Variational equations
     for (int j = 0; j < 6; ++j) {
         for (int i = 0; i < 3; ++i)
-            out.phi[i][j] = y.phi[i+3][j];   // d(dr/dβ)/dt = dv/dβ
+            out.phi[i][j] = y.phi[i+3][j];   
 
         for (int i = 0; i < 3; ++i) {
             double v = 0.0;
@@ -635,12 +628,10 @@ State Model::referenceState(double et) {
 cubic_spline<Vec> Model::build_ref_orbit_spline(double et0, double et_max,
                                                 double h)
 {
-    // существующая реализация без изменений
     return build_orbit_spline(referenceState(et0), et0, et_max, h);
 }
 
 void Model::model_check() {
-    // без изменений
     furnsh_c("files/de442t.bsp");
     furnsh_c("files/msgr_final.bsp");
 

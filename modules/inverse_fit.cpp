@@ -56,7 +56,6 @@ void verify_derivative()
 
     auto spline = model.build_variational_spline(y0, et0, et_max, h);
 
-    // Возьмём первое наблюдение
     std::size_t idx = 0;
     auto [F0, dF] = compute_two_way_doppler_with_deriv(
         eop, dsn, spline, ramps,
@@ -64,8 +63,6 @@ void verify_derivative()
         obs[idx].ref_freq,
         obs[idx].rec_id, obs[idx].tr_id);
 
-    // Конечные разности
-    // eps для положения: 1 км, для скорости: 1e-3 км/с
     double eps[6] = {1.0, 1.0, 1.0, 1e-3, 1e-3, 1e-3};
 
     for (int j = 0; j < 6; ++j)
@@ -147,9 +144,6 @@ std::vector<Observation> load_observations(const EOP_getter &eop,
         o.rec_id = recv_id;
         o.tr_id = trans_id;
 
-        // --- Фильтр выбросов ---
-        // Типичный доплер MESSENGER: |obs| <= ~2e5 Гц (сотни кГц).
-        // Отбрасываем всё, что на порядки больше.
         if (std::abs(o.obs) > 1.0e6)
         {
             ++dropped_obs;
@@ -158,7 +152,6 @@ std::vector<Observation> load_observations(const EOP_getter &eop,
             continue;
         }
 
-        // Разумный Tc: секунды, не 1e9
         if (!(o.Tc > 0.0 && o.Tc < 1.0e4))
         {
             ++dropped_obs;
@@ -167,7 +160,6 @@ std::vector<Observation> load_observations(const EOP_getter &eop,
             continue;
         }
 
-        // Разумный ref_freq: X-band 7-8 ГГц или S-band 2-3 ГГц
         if (!((o.ref_freq > 6.5e9 && o.ref_freq < 8.5e9) ||
               (o.ref_freq > 1.8e9 && o.ref_freq < 3.5e9)))
         {
@@ -223,7 +215,7 @@ namespace
         return b;
     }
 
-} // namespace
+}
 
 void run_inverse_fit()
 {
@@ -241,7 +233,6 @@ void run_inverse_fit()
     if (obs.empty())
         throw std::runtime_error("no observations");
 
-    // после auto obs = load_observations(eop, dsn);
     for (std::size_t i = 0; i < std::min<std::size_t>(3, obs.size()); ++i)
     {
         std::cout << "obs[" << i << "]"
@@ -278,7 +269,6 @@ void run_inverse_fit()
     const int max_iter = 45;
     const std::size_t n = obs.size();
 
-    // Лямбда: функция вычисления RMS для заданного beta.
     auto compute_rms = [&](const Vec6 &b,
                            std::vector<double> *r_out,
                            std::vector<Vec6> *J_out,
@@ -336,7 +326,6 @@ void run_inverse_fit()
         std::cout << "iter " << iter
                   << "  RMS = " << current_rms << std::endl;
 
-        // Сохраняем невязки
         {
             std::ofstream csv("fit_iter_" + std::to_string(iter) + "_residuals.csv");
             csv << std::setprecision(15);
@@ -345,7 +334,6 @@ void run_inverse_fit()
                 csv << obs[i].t3_et << "," << r[i] << "\n";
         }
 
-        // Строим JTJ и JTr
         Mat6 JTJ{};
         Vec6 JTr{};
         for (int i = 0; i < 6; ++i)
@@ -365,7 +353,6 @@ void run_inverse_fit()
         }
 
         Vec6 delta = solve6(JTJ, JTr);
-        // Диагностика обусловленности
         double tr = 0.0, mx = 0.0;
         for (int i = 0; i < 6; ++i)
         {
@@ -380,9 +367,6 @@ void run_inverse_fit()
             std::cout << delta[j] << " ";
         std::cout << "\n";
 
-        // ---- LINE SEARCH ----
-        // Пробуем delta * factor, factor = 1, 1/2, ..., 1/128.
-        // Принимаем первый factor, который даёт RMS < current_rms.
         double accepted_factor = 0.0;
         Vec6 accepted_delta{};
         double new_rms = current_rms;

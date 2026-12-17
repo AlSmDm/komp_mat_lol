@@ -86,8 +86,6 @@ void doppler_check() {
     furnsh_c("files/de442t.bsp");
     furnsh_c("files/msgr_final.bsp");
 
-    std::cerr << std::fixed << std::setprecision(6);
-
     EOP_getter eop;
     eop.initialize(EOP_FILE);
 
@@ -103,9 +101,12 @@ void doppler_check() {
     }
 
     std::ofstream out("doppler comparison.txt");
-    if (!out.is_open()) {
-        throw std::runtime_error("doppler_check: cannot open doppler comparison.txt");
+    std::ofstream out_nsrp("doppler comparison no_srp.txt");
+    if (!out.is_open() || !out_nsrp.is_open()) {
+        throw std::runtime_error("doppler_check: cannot open output files");
     }
+    out      << std::fixed << std::setprecision(9);
+    out_nsrp << std::fixed << std::setprecision(9);
 
     Model model;
     const double h = 10.0;
@@ -122,35 +123,42 @@ void doppler_check() {
         double obs_int, obs_frac;
         int a, b, c, d, e, f;
 
-        if (!(ss >> t3_1 >> t3_2 >> data_type_id >>  
-            comp_time >> ref_freq_int >> ref_freq_frac >>
-            recv_id >> trans_id >> obs_int >> obs_frac >>
-            a >> b >> c >> d >> e >> f
-        )) {
+        if (!(ss >> t3_1 >> t3_2 >> data_type_id >>
+              comp_time >> ref_freq_int >> ref_freq_frac >>
+              recv_id >> trans_id >> obs_int >> obs_frac >>
+              a >> b >> c >> d >> e >> f)) {
             continue;
         }
+        if (data_type_id != 12) continue;
 
-        if (data_type_id != 12) { continue; }
-
-        comp_time /= 1000.0;
+        comp_time /= 100.0;
 
         double_double t3_tai(t3_1, t3_2);
         double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id).get_double();
 
         double start_et = t3_et - 500.0;
-        double end_et = t3_et + 10.0;
-
-        State mes0 = Model::referenceState(start_et);
-        cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, start_et, end_et, h);
+        double end_et   = t3_et + 10.0;
 
         double ref_freq = 16777.216 * ref_freq_int + 0.001 * ref_freq_frac;
-        double obs = obs_int + obs_frac * 1e-9;
+        double obs      = obs_int + obs_frac * 1e-9;
 
-        double F2 = compute_two_way_doppler(eop, dsn, mes_states, ramps, 
+        model.set_srp_enabled(true);
+        State mes0 = Model::referenceState(start_et);
+        cubic_spline<Vec> mes_states =
+            model.build_orbit_spline(mes0, start_et, end_et, h);
+        double F2 = compute_two_way_doppler(eop, dsn, mes_states, ramps,
                                             t3_et, comp_time, ref_freq,
                                             recv_id, trans_id);
+        out << F2 << " " << obs << " " << (F2 - obs) << '\n';
 
-        out << F2 << " " << obs << " " << F2 - obs << '\n';
+        model.set_srp_enabled(false);
+        State mes0_n = Model::referenceState(start_et);
+        cubic_spline<Vec> mes_states_n =
+            model.build_orbit_spline(mes0_n, start_et, end_et, h);
+        double F2_n = compute_two_way_doppler(eop, dsn, mes_states_n, ramps,
+                                              t3_et, comp_time, ref_freq,
+                                              recv_id, trans_id);
+        out_nsrp << F2_n << " " << obs << " " << (F2_n - obs) << '\n';
     }
 
     kclear_c();
@@ -190,8 +198,6 @@ compute_two_way_doppler_with_deriv(
     double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id);
     double F = (ref_freq - I / Tc) * M2;
 
-    // Derivative:
-    //   dI/dbeta_j = f(t1e) dt1e_j - f(t1s) dt1s_j
     double f_e = ramps.frequency_at(tr_id, t1e_tai);
     double f_s = ramps.frequency_at(tr_id, t1s_tai);
 

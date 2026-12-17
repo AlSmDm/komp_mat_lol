@@ -12,6 +12,7 @@
 class Model {
 private:
     ShGrav grav;
+    bool srp_enabled_ = true;
     Vec comp_merc_acc_mods(Vec pos, double et);
     Vec comp_sun_pressure(Vec pos, double et);
     Vec eih(Vec pos, Vec vel, int index,
@@ -31,6 +32,8 @@ public:
     Model();
     static std::array<State, body_masses.size()> get_state(double et);
     static State referenceState(double et);
+    void set_srp_enabled(bool v) { srp_enabled_ = v; }   
+    bool get_srp_enabled() const { return srp_enabled_; }
 
     State rk8_step(double et, const State& mes_state, double h);
     VariationalState rk8_step_aug(double et, const VariationalState& y, double h);
