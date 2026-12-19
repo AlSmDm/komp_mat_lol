@@ -164,8 +164,7 @@ void doppler_check() {
         load_observations(eop, dsn);
 
     if (observations.empty()) {
-        throw std::runtime_error(
-            "doppler_check: no valid observations");
+        throw std::runtime_error("doppler_check: no valid observations");
     }
 
     double min_et = observations.front().t3_et;
@@ -175,29 +174,30 @@ void doppler_check() {
         min_et = std::min(min_et, ob.t3_et);
         max_et = std::max(max_et, ob.t3_et);
     }
-    out      << std::fixed << std::setprecision(9);
-    out_nsrp << std::fixed << std::setprecision(9);
 
     const double start_et = min_et - 500.0;
     const double end_et = max_et + 10.0;
 
     Model model;
-    const double h = 10.0;
+    const double h = 60.0;
 
     State mes0 = Model::referenceState(start_et);
 
+    std::cout << "Начало вычисления траектории MESSENGER" << std::endl;
     cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et, end_et, h);
+    std::cout << "Траектория MESSENGER вычислена. Начало вычисления допплеровского сдвига и запись результатов в файл..." << std::endl;
 
-    std::ofstream out("doppler comparison.txt");
+    std::ofstream out("./results/doppler_summary.csv");
 
     if (!out.is_open()) {
-        throw std::runtime_error(
-            "doppler_check: cannot open doppler comparison.txt");
+        throw std::runtime_error("doppler_check: cannot open doppler_summary.csv");
     }
 
-    for (size_t i = 0; i < observations.size(); ++i) {
+    out << std::fixed << std::setprecision(9);
 
-        const auto& ob = observations[i];
+    out << "F2,obs,error\n";
+
+    for (const auto& ob : observations) {
 
         auto [F2, dF] = compute_two_way_doppler(
             eop,
@@ -211,11 +211,11 @@ void doppler_check() {
             ob.tr_id
         );
 
-        out << F2 << " " << ob.obs << " " << F2 - ob.obs << '\n';
-
+        out << F2 << "," << ob.obs << "," << F2 - ob.obs << '\n';
     }
 
-    std::cerr << "Doppler calculation finished.\n";
+    out.close();
+    std::cerr << "Вычисление допплеровского сдвига закончено.\n";
 
     kclear_c();
 }

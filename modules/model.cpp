@@ -76,7 +76,7 @@ Model::comp_sun_pressure(Vec<3> pos, double et) {
         }
     }
 
-    return {{0.0, 0.0, 0.0}, phi};
+    return {a, phi};
 }
 
 Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
@@ -118,7 +118,7 @@ Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
     Vec<3> result = {modifications[0], modifications[1], modifications[2]};
     result = result * AU / DAY / DAY;
 
-    return {0.0, 0.0, 0.0};
+    return result;
 }
 
 std::pair<Vec<3>, Mat<3, 3>>
@@ -329,10 +329,13 @@ void Model::model_check() {
     double h = 60.0;
     State mes = referenceState(et0);
 
-    std::cout << "Start writing..." << std::endl;
+    std::cout << "Начало вычисления тестовой траектории MESSENGER..." << std::endl;
 
     {
-        std::ofstream csv("model_summary.csv");
+        std::ofstream csv("./results/model_summary.csv");
+        if (!csv.is_open()) {
+           throw std::runtime_error("model_check: cannot open model_summary.csv");
+        }
         csv << std::setprecision(15);
         csv << "minutes,x,y,z,vx,vy,vz,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz\n";
 
@@ -349,6 +352,6 @@ void Model::model_check() {
         }
     }
 
-    std::cout << "File has been written" << std::endl;
+    std::cout << "Вычисление тестовой траектории MESSENGER закончено" << std::endl;
     kclear_c();
 }

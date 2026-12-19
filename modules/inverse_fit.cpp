@@ -163,7 +163,7 @@ void run_inverse_fit()
         mes0.p[0], mes0.p[1], mes0.p[2],
         mes0.v[0], mes0.v[1], mes0.v[2]};
 
-    std::ofstream summary("fit_summary.txt");
+    std::ofstream summary("results/fit_summary.txt");
     summary << std::setprecision(15);
     summary << "iter rms factor "
             << "dx0 dy0 dz0 dvx0 dvy0 dvz0\n";
@@ -187,7 +187,7 @@ void run_inverse_fit()
                   << "  RMS = " << current_rms << std::endl;
 
         {
-            std::ofstream csv("fit_iter_" + std::to_string(iter) + "_residuals.csv");
+            std::ofstream csv("results/fit_iter_" + std::to_string(iter) + "_residuals.csv");
             csv << std::setprecision(15);
             csv << "t3_et,residual\n";
             for (std::size_t i = 0; i < n; ++i)

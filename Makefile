@@ -19,7 +19,12 @@ OBJS := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SRCS))
 
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all fullclean clean run debug
+PYTHON := python3
+VENV := .venv
+VENV_PYTHON := $(VENV)/bin/python
+REQUIREMENTS := requirements.txt
+
+.PHONY: all fullclean clean run debug venv plots clean-venv
 
 all: $(BIN)
 
@@ -43,3 +48,25 @@ clean:
 
 fullclean:
 	rm -rf $(OBJ_DIR) $(BIN) *.csv *.png
+
+$(VENV)/bin/python:
+	$(PYTHON) -m venv $(VENV)
+
+$(VENV)/.requirements-installed: $(VENV)/bin/python $(REQUIREMENTS)
+	$(VENV_PYTHON) -m pip install --upgrade pip
+	$(VENV_PYTHON) -m pip install -r $(REQUIREMENTS)
+	touch $@
+
+venv: $(VENV)/.requirements-installed
+
+plots: venv
+	-$(VENV_PYTHON) plots/model_error.py
+	echo "\n"
+	-$(VENV_PYTHON) plots/light_time_error.py
+	echo "\n"
+	-$(VENV_PYTHON) plots/doppler_error.py
+	echo "\n"
+	-$(VENV_PYTHON) plots/plot_fit.py
+
+clean-venv:
+	rm -rf $(VENV)
