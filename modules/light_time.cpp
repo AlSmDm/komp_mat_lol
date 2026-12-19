@@ -169,7 +169,7 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     auto states2 = Model::get_state(t2);
     Vec<3> mes_pos2 = mes_states.get(t2).p + states2[MERCURY].p;
 
-    double tau12 = tau23;
+    double tau12 = 0.0;
     int uplink_iter = 0;
     for (; uplink_iter < max_iter; ++uplink_iter) {
         double t1 = t2 - tau12;
@@ -247,6 +247,34 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     return result;
 }
 
+std::vector<std::pair<double_double, int>> load_lt_t3() {
+    std::ifstream in("files/lt_4.txt");
+    
+    std::vector<std::pair<double_double, int>> lt_t3 = {};
+
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) {
+            continue;
+        }
+
+        std::istringstream ss(line);
+        std::string t3_str;
+        double a, b, c;
+        int station_id;
+        if (!(ss >> t3_str >> a >> b >> c >> station_id)) {
+            std::cerr << "light_time_check: bad line: " << line << "\n";
+            continue;
+        }
+
+        double_double t3_jdb = double_double(t3_str);
+
+        lt_t3.emplace_back(t3_jdb, station_id);
+    }
+
+    return lt_t3;
+}
+
 void light_time_check() {
     furnsh_c("files/de442t.bsp");
     furnsh_c("files/msgr_final.bsp");
@@ -257,37 +285,36 @@ void light_time_check() {
     DSN_getter dsn;
     dsn.initialize(STATIONS_FILE);
 
-    const double h = 60.0;
+    const double h = 5.0;
     Model model;
 
-    std::cout << "Start writing..." << std::endl;
+    std::vector<std::pair<double_double, int>> lt_t3 = load_lt_t3();
+    
+    double_double min_jdb = lt_t3.front().first;
+    double_double max_jdb = lt_t3.front().first;
+    for (const auto [t3_jdb, id] : lt_t3) {
+        if (min_jdb > t3_jdb) {
+            min_jdb = t3_jdb;
+        }
+        if (max_jdb < t3_jdb) {
+            max_jdb = t3_jdb;
+        }
+    }
 
+    double et_start = (jd2et(min_jdb) - 500.0).get_double();
+    double et_end = (jd2et(max_jdb) + 500.0).get_double();
+    State mes0 = Model::referenceState(et_start);
+    cubic_spline<State> mes_states = model.build_state_spline(mes0, et_start, et_end, h);
+
+    std::cout << "Start writing..." << std::endl;
     {
-        std::ifstream in("files/lt_4.txt");
-        std::ofstream csv("light_time_comparison.csv");
-        csv << std::setprecision(15);
+        std::ofstream csv("light_time_summary.csv");
+        csv << std::fixed << std::setprecision(15);
         csv << "t3_jdb,tau23,tau12,station_id\n";
 
-        std::string line;
-        while (std::getline(in, line)) {
-            if (line.empty()) continue;
-
-            std::istringstream ss(line);
-            std::string t3_str;
-            double a, b, c;
-            int station_id;
-            if (!(ss >> t3_str >> a >> b >> c >> station_id)) {
-                std::cerr << "light_time_check: bad line: " << line << "\n";
-                continue;
-            }
-
-            double_double t3_jdb = double_double(t3_str);
+        for (std::size_t i = 0; i < lt_t3.size(); ++i) {
+            auto [t3_jdb, station_id] = lt_t3[i];
             double_double t3 = jd2et(t3_jdb);
-            double et_start = (t3 - 500.0).get_double();
-            double et_end = t3.get_double();
-
-            State mes0 = Model::referenceState(et_start);
-            cubic_spline<State> mes_states = model.build_state_spline(mes0, et_start, et_end, h);
 
             auto result = solve_light_time(eop, dsn, mes_states, station_id, station_id, t3.get_double());
 

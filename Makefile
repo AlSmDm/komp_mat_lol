@@ -19,7 +19,7 @@ OBJS := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SRCS))
 
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean run debug
+.PHONY: all fullclean clean run debug
 
 all: $(BIN)
 
@@ -36,7 +36,10 @@ run: $(BIN)
 	./$(BIN)
 
 debug: CXXFLAGS += -g -O0 -DDEBUG
-debug: clean all
+debug: fullclean all
 
 clean:
 	rm -rf $(OBJ_DIR) $(BIN)
+
+fullclean:
+	rm -rf $(OBJ_DIR) $(BIN) *.csv *.png

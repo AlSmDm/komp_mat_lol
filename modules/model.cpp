@@ -76,7 +76,7 @@ Model::comp_sun_pressure(Vec<3> pos, double et) {
         }
     }
 
-    return {a, phi};
+    return {{0.0, 0.0, 0.0}, phi};
 }
 
 Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
@@ -118,7 +118,7 @@ Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
     Vec<3> result = {modifications[0], modifications[1], modifications[2]};
     result = result * AU / DAY / DAY;
 
-    return result;
+    return {0.0, 0.0, 0.0};
 }
 
 std::pair<Vec<3>, Mat<3, 3>>
@@ -345,8 +345,7 @@ void Model::model_check() {
                 << mes.p[0] << "," << mes.p[1] << "," << mes.p[2] << ","
                 << mes.v[0] << "," << mes.v[1] << "," << mes.v[2] << ","
                 << mes_ref.p[0] << "," << mes_ref.p[1] << "," << mes_ref.p[2] << ","
-                << mes_ref.v[0] << "," << mes_ref.v[1] << "," << mes_ref.v[2] << ","
-                << mes_ref.p[0] << "," << mes_ref.p[1] << "," << mes_ref.p[2] << "\n";
+                << mes_ref.v[0] << "," << mes_ref.v[1] << "," << mes_ref.v[2] << "\n";
         }
     }
 
