@@ -26,7 +26,7 @@ def plot_model_orbit(t, pos, ref_pos):
     plt.grid(True)
     plt.legend()
 
-    plt.savefig("model_orbit.png", dpi=300)
+    plt.savefig("results/model_orbit.png", dpi=300)
 
 
 def plot_comparison_model(t, pos_err, vel_err):
@@ -46,10 +46,10 @@ def plot_comparison_model(t, pos_err, vel_err):
     ax2.grid()
     ax2.legend()
 
-    plt.savefig("model_error.png", dpi=300)
+    plt.savefig("results/model_error.png", dpi=300)
 
 if __name__ == "__main__":
-    df = pd.read_csv("model_summary.csv")
+    df = pd.read_csv("results/model_summary.csv")
 
     t = df["minutes"].to_numpy()
     pos = np.column_stack([df[let].to_numpy() for let in ["x", "y", "z"]])

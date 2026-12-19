@@ -55,8 +55,3 @@ dkms.conf
 *.dwo
 
 build/*
-
-*.csv
-*.png
-*.pdf
-*.bsp

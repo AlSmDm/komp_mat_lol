@@ -25,12 +25,12 @@ def plot_light_time_error(tau12, tau23, ref_tau12, ref_tau23):
     ax2.grid(True)
 
     plt.tight_layout()
-    plt.savefig('light_time_error.png', dpi=300)
+    plt.savefig('results/light_time_error.png', dpi=300)
 
 
 if __name__ == '__main__':
-    df = pd.read_csv("light_time_summary.csv")
-    ref_data = np.loadtxt("files/lt_4.txt")
+    df = pd.read_csv("results/light_time_summary.csv")
+    ref_data = np.loadtxt("../files/lt_4.txt")
 
     N = min(len(ref_data), len(df))
     df = df.iloc[:N]

@@ -304,11 +304,18 @@ void light_time_check() {
     double et_start = (jd2et(min_jdb) - 500.0).get_double();
     double et_end = (jd2et(max_jdb) + 500.0).get_double();
     State mes0 = Model::referenceState(et_start);
+
+    std::cout << "Вычисление траектории MESSENGER для вычисления Light-Time" << std::endl;
     cubic_spline<State> mes_states = model.build_state_spline(mes0, et_start, et_end, h);
+    std::cout << "Вычисление траектории окончено. Вычисление Light-Time и запись в файл..." << std::endl;
 
     std::cout << "Start writing..." << std::endl;
     {
-        std::ofstream csv("light_time_summary.csv");
+        std::ofstream csv("./results/light_time_summary.csv");
+        if (!csv.is_open()) {
+           throw std::runtime_error("light_time_check: cannot open light_time_summary.csv");
+        }
+
         csv << std::fixed << std::setprecision(15);
         csv << "t3_jdb,tau23,tau12,station_id\n";
 
@@ -325,6 +332,6 @@ void light_time_check() {
         }
     }
 
-    std::cout << "File has been written" << std::endl;
+    std::cout << "Запись Light-Time окончена" << std::endl;
     kclear_c();
 }
