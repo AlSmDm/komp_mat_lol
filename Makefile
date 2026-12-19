@@ -11,6 +11,7 @@ SRCS := main.cpp \
 		modules/double_double.cpp \
 		modules/DSN_getter.cpp \
 		modules/ramp_reader.cpp \
+		modules/inverse_fit.cpp \
 		modules/two_way_doppler.cpp \
         libs/grav.cpp
 

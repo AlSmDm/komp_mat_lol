@@ -5,62 +5,94 @@
 #include <cmath>
 #include <array>
 
-class Vec {
+template <std::size_t N> class Vec {
+private:
+    std::array<double, N> data{};
 public:
-    double x;
-    double y;
-    double z;
+    Vec() = default;
+
+    Vec(std::initializer_list<double> xs) {
+        if (xs.size() > N) {
+            throw std::invalid_argument("too many args for vec initialization");
+        }
+        std::size_t i = 0;
+        for (double v : xs) {
+            data[i++] = v;
+        }
+    }
+
+    double& operator[](std::size_t index) {
+        return data[index];
+    }
+
+    const double& operator[](std::size_t index) const {
+        return data[index];
+    }
     
-    Vec operator+(const Vec& other) const {
-        return {x + other.x, y + other.y, z + other.z};
-    }
-
-    Vec operator-(const Vec& other) const {
-        return {x - other.x, y - other.y, z - other.z};
-    }
-
-    Vec operator-() const {
-        return {-x, -y, -z};
-    }
-
-    Vec operator*(double scalar) const {
-        return {x * scalar, y * scalar, z * scalar};
-    }
-    
-    Vec operator/(double scalar) const {
-        return {x / scalar, y / scalar, z / scalar};
-    }
-
     Vec& operator+=(const Vec& other) {
-        x += other.x;
-        y += other.y;
-        z += other.z;
+        for (std::size_t i = 0; i < N; ++i) {
+            (*this)[i] += other[i];
+        }
         return *this;
     }
 
     Vec& operator-=(const Vec& other) {
-        x -= other.x;
-        y -= other.y;
-        z -= other.z;
+        for (std::size_t i = 0; i < N; ++i) {
+            (*this)[i] -= other[i];
+        }
         return *this;
     }
 
-    double& operator[](std::size_t index) {
-        if (index == 0) return x;
-        if (index == 1) return y;
-        if (index == 2) return z;
-        throw std::out_of_range("Vec index out of range");
+    Vec& operator*=(double scalar) {
+        for (std::size_t i = 0; i < N; ++i) {
+            (*this)[i] *= scalar;
+        }
+        return *this;
     }
 
-    const double& operator[](std::size_t index) const {
-        if (index == 0) return x;
-        if (index == 1) return y;
-        if (index == 2) return z;
-        throw std::out_of_range("Vec index out of range");
+    Vec& operator/=(double scalar) {
+        for (std::size_t i = 0; i < N; ++i) {
+            (*this)[i] /= scalar;
+        }
+        return *this;
     }
 
+    Vec operator-(const Vec& other) const {
+        Vec result = *this;
+        result -= other;
+        return result;
+    }
+
+    Vec operator+(const Vec& other) const {
+        Vec result = *this;
+        result += other;
+        return result;
+    }
+
+    Vec operator-() const {
+        Vec result = Vec();
+        result -= *this;
+        return result;
+    }
+
+    Vec operator*(double scalar) const {
+        Vec result = *this;
+        result *= scalar;
+        return result;
+    }
+
+    Vec operator/(double scalar) const {
+        Vec result = *this;
+        result /= scalar;
+        return result;
+    }
+    
     double dot(const Vec& other) const {
-        return x * other.x + y * other.y + z * other.z;
+        double result = 0.0;
+        for (std::size_t i = 0; i < N; ++i) {
+            result += (*this)[i] * other[i];
+        }
+        return result;
     }
 
     double norm() const {
@@ -69,10 +101,10 @@ public:
 
 };
 
-inline Vec operator*(double scalar, const Vec& v) {
+template <std::size_t N>
+inline Vec<N> operator*(double scalar, const Vec<N>& v) {
     return v * scalar;
 }
-
 
 template <std::size_t Rows, std::size_t Cols>
 class Mat {
@@ -143,8 +175,8 @@ struct BodyMass {
 
 
 struct State {
-    Vec p;
-    Vec v;
+    Vec<3> p;
+    Vec<3> v;
     Mat<6, 6> phi;
 
     State& operator+=(const State& other) {
@@ -197,7 +229,5 @@ inline State operator/(State s, double k) {
     s /= k;
     return s;
 }
-
-typedef std::array<double, 6> Vec6;
 
 #endif

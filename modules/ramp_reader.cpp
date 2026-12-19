@@ -1,5 +1,6 @@
 #include "ramp_reader.h"
 
+#include "constants.h"
 #include <sstream>
 #include <fstream>
 #include <cmath>
@@ -94,8 +95,6 @@ std::pair<int,int> ramp_reader::find_ramps(int station_id, double_double s_tai, 
     return { binary_search(station_id, s_tai),
              binary_search(station_id, e_tai) };
 }
-
-#include "constants.h"
 
 double ramp_reader::frequency_at(int station_id, double_double x_tai) const {
     if (!initialized) {

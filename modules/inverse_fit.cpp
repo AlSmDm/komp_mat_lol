@@ -14,68 +14,12 @@ extern "C"
 #include <limits>
 
 #include "ramp_reader.h"
-#include "vec.h"
 #include "constants.h"
 #include "model.h"
-#include "light_time.h"
 #include "two_way_doppler.h"
 
 
-std::vector<Observation> load_observations(const EOP_getter &eop,
-                                           const DSN_getter &dsn)
-{
-    std::ifstream in("files/obs_4.txt");
-    if (!in.is_open())
-        throw std::runtime_error("load_observations: cannot open files/obs_4.txt");
-
-    std::vector<Observation> v;
-    std::string line;
-
-    while (std::getline(in, line)) {
-        if (line.empty())
-            continue;
-
-        std::istringstream ss(line);
-        double t3_1, t3_2, comp_time;
-        double ref_freq_int, ref_freq_frac;
-        int data_type_id, recv_id, trans_id;
-        double obs_int, obs_frac;
-        int a, b, c, d, e, f;
-
-        if (!(ss >> t3_1 >> t3_2 >> data_type_id >> comp_time >> ref_freq_int >> 
-            ref_freq_frac >> recv_id >> trans_id >> obs_int >> obs_frac 
-            >> a >> b >> c >> d >> e >> f)) {
-            continue;
-        }
-
-        if (data_type_id != 12) {
-            continue;
-        }
-
-        double_double t3_tai(t3_1, t3_2);
-        double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id).get_double();
-
-        Observation o;
-        o.t3_et = t3_et;
-        o.Tc = comp_time / 1000.0;
-        o.ref_freq = 16777.216 * ref_freq_int + 0.001 * ref_freq_frac;
-        o.obs = obs_int + obs_frac * 1e-9;
-        o.rec_id = recv_id;
-        o.tr_id = trans_id;
-
-        if (std::abs(o.obs) > 1.0e6) {
-            std::cerr << "load_observations: outlier obs="
-                      << o.obs << " at t3_et=" << o.t3_et << "\n";
-            continue;
-        }
-
-        v.push_back(o);
-    }
-
-    return v;
-}
-
-Vec6 gauss_jordan(Mat<6, 6> A, Vec6 b) {
+Vec<6> gauss_jordan(Mat<6, 6> A, Vec<6> b) {
     for (int i = 0; i < 6; ++i) {
         int piv = i;
         for (int r = i + 1; r < 6; ++r) {
@@ -121,8 +65,8 @@ Vec6 gauss_jordan(Mat<6, 6> A, Vec6 b) {
     return b;
 }
 
-bool compute_rms(const Vec6& b, std::vector<double>* r_out,
-    std::vector<Vec6>* J_out, double* rms_out, Model& model,
+bool compute_rms(const Vec<6>& b, std::vector<double>* r_out,
+    std::vector<Vec<6>>* J_out, double* rms_out, Model& model,
     double et0, double et_max, double h, std::size_t n,
     const std::vector<Observation>& obs, const EOP_getter& eop,
     const DSN_getter& dsn, const ramp_reader& ramps)
@@ -141,11 +85,13 @@ bool compute_rms(const Vec6& b, std::vector<double>* r_out,
 
         auto spline = model.build_state_spline(y0, et0, et_max, h);
 
-        if (r_out)
+        if (r_out) {
             r_out->assign(n, 0.0);
+        }
 
-        if (J_out)
-            J_out->assign(n, Vec6{});
+        if (J_out) {
+            J_out->assign(n, Vec<6>{});
+        }
 
         double sum_r2 = 0.0;
 
@@ -161,11 +107,13 @@ bool compute_rms(const Vec6& b, std::vector<double>* r_out,
 
             sum_r2 += r * r;
 
-            if (r_out)
+            if (r_out) {
                 (*r_out)[i] = r;
+            }
 
-            if (J_out)
+            if (J_out) {
                 (*J_out)[i] = dF;
+            }
         }
 
         *rms_out = std::sqrt(sum_r2 / n);
@@ -211,9 +159,9 @@ void run_inverse_fit()
     Model model;
     State mes0 = Model::referenceState(et0);
 
-    Vec6 beta = {
-        mes0.p.x, mes0.p.y, mes0.p.z,
-        mes0.v.x, mes0.v.y, mes0.v.z};
+    Vec<6> beta = {
+        mes0.p[0], mes0.p[1], mes0.p[2],
+        mes0.v[0], mes0.v[1], mes0.v[2]};
 
     std::ofstream summary("fit_summary.txt");
     summary << std::setprecision(15);
@@ -225,12 +173,12 @@ void run_inverse_fit()
 
     double current_rms = 0.0;
     std::vector<double> r;
-    std::vector<Vec6> J;
+    std::vector<Vec<6>> J;
 
     for (int iter = 0; iter < max_iter; ++iter)
     {
         compute_rms(
-            J, &r, &J, &current_rms,
+            beta, &r, &J, &current_rms,
             model, et0, et_max, h,
             n, obs, eop, dsn, ramps
         );
@@ -247,7 +195,7 @@ void run_inverse_fit()
         }
 
         Mat<6, 6> JTJ{};
-        Vec6 JTr{};
+        Vec<6> JTr{};
         for (int i = 0; i < 6; ++i)
             for (int j = 0; j < 6; ++j)
             {
@@ -264,10 +212,9 @@ void run_inverse_fit()
             JTr[i] = -s;
         }
 
-        Vec6 delta = gauss_jordan(JTJ, JTr);
+        Vec<6> delta = gauss_jordan(JTJ, JTr);
         double tr = 0.0, mx = 0.0;
-        for (int i = 0; i < 6; ++i)
-        {
+        for (int i = 0; i < 6; ++i) {
             tr += JTJ(i, i);
             mx = std::max(mx, std::abs(JTJ(i, i)));
         }
@@ -275,28 +222,33 @@ void run_inverse_fit()
                   << "  max|diag|=" << mx
                   << "  ratio=" << (mx / tr) << "\n";
         std::cout << "  delta = ";
-        for (int j = 0; j < 6; ++j)
+        for (int j = 0; j < 6; ++j) {
             std::cout << delta[j] << " ";
+        }
         std::cout << "\n";
 
         double accepted_factor = 0.0;
-        Vec6 accepted_delta{};
+        Vec<6> accepted_delta{};
         double new_rms = current_rms;
 
         for (double factor = 1.0; factor >= 1.0 / 4096.0; factor *= 0.5) {
-            Vec6 beta_try;
-            for (int j = 0; j < 6; ++j)
+            Vec<6> beta_try;
+            for (int j = 0; j < 6; ++j) {
                 beta_try[j] = beta[j] + factor * delta[j];
+            }
 
             double rms_try = std::numeric_limits<double>::infinity();
-            bool ok = compute_rms(beta_try, nullptr, nullptr, &rms_try);
+            bool ok = compute_rms(
+                beta_try, nullptr, nullptr, &rms_try,
+                model, et0, et_max, h,
+                n, obs, eop, dsn, ramps
+            );
 
             std::cout << "    try factor=" << factor
                       << " ok=" << ok
                       << " RMS=" << rms_try << std::endl;
 
-            if (rms_try < current_rms)
-            {
+            if (rms_try < current_rms) {
                 accepted_factor = factor;
                 for (int j = 0; j < 6; ++j)
                     accepted_delta[j] = factor * delta[j];
