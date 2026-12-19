@@ -1,0 +1,3 @@
+[submodule "libs/SHTOOLS"]
+	path = libs/SHTOOLS
+	url = https://github.com/SHTOOLS/SHTOOLS.git

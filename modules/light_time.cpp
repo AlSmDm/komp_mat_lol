@@ -49,9 +49,9 @@ double_double et2tt(double et) {
 double_double tt2et(const DSN_getter& dsn, const EOP_getter& eop, double_double tt, int station_id) {
     State dsn_state_ter = dsn.get_state(station_id);
     dsn_state_ter.p += (tt - STATION_JD).get_double() * dsn_state_ter.v;
-    double elong = std::atan2(dsn_state_ter.p.y, dsn_state_ter.p.x);
-    double u = std::sqrt(std::pow(dsn_state_ter.p.x, 2) + std::pow(dsn_state_ter.p.y, 2));
-    double v = dsn_state_ter.p.z;
+    double elong = std::atan2(dsn_state_ter.p[1], dsn_state_ter.p[0]);
+    double u = std::sqrt(std::pow(dsn_state_ter.p[0], 2) + std::pow(dsn_state_ter.p[1], 2));
+    double v = dsn_state_ter.p[2];
     
     double_double tai = tt2tai(tt);
     double mjd = jd2mjd(tai).get_double();
@@ -77,7 +77,7 @@ double_double tai2tt(double_double tai) {
     return {tt1, tt2};
 }
 
-Vec get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int station_id) {
+Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int station_id) {
     double_double tt = et2tt(et);    
     double_double tai = tt2tai(tt);
     
@@ -100,9 +100,9 @@ Vec get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int
     State dsn_state_ter = dsn.get_state(station_id);
     double_double tdb = et2jd(et);
     dsn_state_ter.p += (tdb - STATION_JD).get_double() * dsn_state_ter.v;
-    double dsn_state_arr[3] = {dsn_state_ter.p.x,
-                               dsn_state_ter.p.y,
-                               dsn_state_ter.p.z};
+    double dsn_state_arr[3] = {dsn_state_ter.p[0],
+                               dsn_state_ter.p[1],
+                               dsn_state_ter.p[2]};
 
     double dsn_state_cel[3] = {0.0, 0.0, 0.0};
     iauTrxp(C2T, dsn_state_arr, dsn_state_cel);
@@ -124,14 +124,14 @@ Vec get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int
 
 LightTimeResult solve_light_time(const EOP_getter& eop,
                            const DSN_getter& dsn,
-                           const cubic_spline<Vec>& mes_states,
+                           const cubic_spline<State>& mes_states,
                            int reciever_id,
                            int transmitter_id,
                            double t3,
                            double tol,
                            int max_iter)
 {
-    Vec dsn_pos3 = get_dsn_ssb_pos(eop, dsn, t3, reciever_id);
+    Vec<3> dsn_pos3 = get_dsn_ssb_pos(eop, dsn, t3, reciever_id);
     auto states3 = Model::get_state(t3);
     
     double tau23 = 0.0;
@@ -139,16 +139,16 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     for (; downlink_iter < max_iter; ++downlink_iter) {
         double t2 = t3 - tau23;
         auto states2 = Model::get_state(t2);
-        Vec mes_pos = mes_states.get(t2) + states2[MERCURY].p;
+        Vec<3> mes_pos = mes_states.get(t2).p + states2[MERCURY].p;
         double tau23_new = (mes_pos - dsn_pos3).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
             double gm = body_masses[i].gm;
             if (gm == 0.0) continue;
 
-            Vec r3 = dsn_pos3 - states3[i].p;
-            Vec r2 = mes_pos - states2[i].p;
-            Vec r23 = r3 - r2;
+            Vec<3> r3 = dsn_pos3 - states3[i].p;
+            Vec<3> r2 = mes_pos - states2[i].p;
+            Vec<3> r23 = r3 - r2;
             
             double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
             double rel = (2.0 * gm / (C * C * C)) * std::log(
@@ -167,23 +167,23 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
 
     double t2 = t3 - tau23;
     auto states2 = Model::get_state(t2);
-    Vec mes_pos2 = mes_states.get(t2) + states2[MERCURY].p;
+    Vec<3> mes_pos2 = mes_states.get(t2).p + states2[MERCURY].p;
 
-    double tau12 = tau23;
+    double tau12 = 0.0;
     int uplink_iter = 0;
     for (; uplink_iter < max_iter; ++uplink_iter) {
         double t1 = t2 - tau12;
         auto states1 = Model::get_state(t1);
-        Vec dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
+        Vec<3> dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
         double tau12_new = (mes_pos2 - dsn_pos1).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
             double gm = body_masses[i].gm;
             if (gm == 0.0) continue;
 
-            Vec r2 = mes_pos2 - states2[i].p;
-            Vec r1 = dsn_pos1 - states1[i].p;
-            Vec r12 = r2 - r1;
+            Vec<3> r2 = mes_pos2 - states2[i].p;
+            Vec<3> r1 = dsn_pos1 - states1[i].p;
+            Vec<3> r12 = r2 - r1;
             
             double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
             double rel = (2.0 * gm / (C * C * C)) * std::log(
@@ -201,7 +201,78 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     }
 
     double t1 = t2 - tau12;
-    return {t1, tau12, t2, tau23, t3, uplink_iter + 1, downlink_iter + 1};
+
+    Vec<3> v2 = mes_states.get(t2).v + states2[MERCURY].v;
+
+    Vec<3> n23 = mes_pos2 - dsn_pos3;
+    n23 = n23 / n23.norm();
+    
+    Vec<3> dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
+    
+    State st = dsn.get_state(transmitter_id);
+    Vec<3> v1 = { st.v[0] / DAY, st.v[1] / DAY, st.v[2] / DAY };
+
+    Vec<3> n12 = mes_pos2 - dsn_pos1;
+    n12 = n12 / n12.norm();
+
+    double denom23 = C + n23.dot(v2);
+    double denom12 = C - n12.dot(v1);
+
+    State node2 = mes_states.get(t2);
+
+    LightTimeResult result = {};
+    result.t1 = t1;
+    result.tau12 = tau12;
+    result.t2 = t2;
+    result.tau23 = tau23;
+    result.t3 = t3;
+    result.uplink_iter = uplink_iter + 1;
+    result.downlink_iter = downlink_iter + 1;
+
+    for (int j = 0; j < 6; ++j) {
+        Vec<3> phi_p{
+            node2.phi(0, j),
+            node2.phi(1, j),
+            node2.phi(2, j)
+        };
+
+        result.dtau23[j] = n23.dot(phi_p) / denom23;
+        result.dt2[j] = -result.dtau23[j];
+
+        double num12 = n12.dot(phi_p) - n12.dot(v2 - v1) * result.dtau23[j];
+        result.dtau12[j] = num12 / denom12;
+        result.dt1 = result.dt2 - result.dtau12;
+    }
+
+    return result;
+}
+
+std::vector<std::pair<double_double, int>> load_lt_t3() {
+    std::ifstream in("files/lt_4.txt");
+    
+    std::vector<std::pair<double_double, int>> lt_t3 = {};
+
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) {
+            continue;
+        }
+
+        std::istringstream ss(line);
+        std::string t3_str;
+        double a, b, c;
+        int station_id;
+        if (!(ss >> t3_str >> a >> b >> c >> station_id)) {
+            std::cerr << "light_time_check: bad line: " << line << "\n";
+            continue;
+        }
+
+        double_double t3_jdb = double_double(t3_str);
+
+        lt_t3.emplace_back(t3_jdb, station_id);
+    }
+
+    return lt_t3;
 }
 
 void light_time_check() {
@@ -214,43 +285,46 @@ void light_time_check() {
     DSN_getter dsn;
     dsn.initialize(STATIONS_FILE);
 
-    std::ifstream in("files/lt_4.txt");
-    if (!in.is_open()) {
-        throw std::runtime_error("light_time_check: cannot open files/lt_4.txt");
-    }
-
-    std::ofstream out("light time comparison.txt");
-    if (!out.is_open()) {
-        throw std::runtime_error("light_time_check: cannot open light time comparison.txt");
-    }
-
-    const double h = 60.0;
+    const double h = 5.0;
     Model model;
 
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty()) continue;
-
-        std::istringstream ss(line);
-        std::string t3_str;
-        double a, b, c;
-        int station_id;
-        if (!(ss >> t3_str >> a >> b >> c >> station_id)) {
-            std::cerr << "light_time_check: bad line: " << line << "\n";
-            continue;
+    std::vector<std::pair<double_double, int>> lt_t3 = load_lt_t3();
+    
+    double_double min_jdb = lt_t3.front().first;
+    double_double max_jdb = lt_t3.front().first;
+    for (const auto [t3_jdb, id] : lt_t3) {
+        if (min_jdb > t3_jdb) {
+            min_jdb = t3_jdb;
         }
-
-        double_double t3_jdb = double_double(t3_str);
-        double_double t3 = jd2et(t3_jdb);
-        double et_start = (t3 - 500.0).get_double();
-        double et_end = t3.get_double();
-        State mes0 = Model::referenceState(et_start);
-        cubic_spline<Vec> mes_states = model.build_orbit_spline(mes0, et_start, et_end, h);
-        
-        auto result = solve_light_time(eop, dsn, mes_states, station_id, station_id, t3.get_double());
-        out << std::fixed << std::setprecision(15);
-        out << t3_jdb.get_double() << " " << result.tau23 << " " << result.tau12 << " " << station_id << '\n';
+        if (max_jdb < t3_jdb) {
+            max_jdb = t3_jdb;
+        }
     }
 
+    double et_start = (jd2et(min_jdb) - 500.0).get_double();
+    double et_end = (jd2et(max_jdb) + 500.0).get_double();
+    State mes0 = Model::referenceState(et_start);
+    cubic_spline<State> mes_states = model.build_state_spline(mes0, et_start, et_end, h);
+
+    std::cout << "Start writing..." << std::endl;
+    {
+        std::ofstream csv("light_time_summary.csv");
+        csv << std::fixed << std::setprecision(15);
+        csv << "t3_jdb,tau23,tau12,station_id\n";
+
+        for (std::size_t i = 0; i < lt_t3.size(); ++i) {
+            auto [t3_jdb, station_id] = lt_t3[i];
+            double_double t3 = jd2et(t3_jdb);
+
+            auto result = solve_light_time(eop, dsn, mes_states, station_id, station_id, t3.get_double());
+
+            csv << t3_jdb.get_double() << ","
+                << result.tau23 << ","
+                << result.tau12 << ","
+                << station_id << "\n";
+        }
+    }
+
+    std::cout << "File has been written" << std::endl;
     kclear_c();
 }

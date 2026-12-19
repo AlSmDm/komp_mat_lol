@@ -11,6 +11,7 @@ SRCS := main.cpp \
 		modules/double_double.cpp \
 		modules/DSN_getter.cpp \
 		modules/ramp_reader.cpp \
+		modules/inverse_fit.cpp \
 		modules/two_way_doppler.cpp \
         libs/grav.cpp
 
@@ -18,7 +19,7 @@ OBJS := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SRCS))
 
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean run debug
+.PHONY: all fullclean clean run debug
 
 all: $(BIN)
 
@@ -35,7 +36,10 @@ run: $(BIN)
 	./$(BIN)
 
 debug: CXXFLAGS += -g -O0 -DDEBUG
-debug: clean all
+debug: fullclean all
 
 clean:
 	rm -rf $(OBJ_DIR) $(BIN)
+
+fullclean:
+	rm -rf $(OBJ_DIR) $(BIN) *.csv *.png

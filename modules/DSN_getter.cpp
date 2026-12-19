@@ -24,13 +24,17 @@ void DSN_getter::initialize(const std::string& filename) {
             continue;
 
         states.emplace(std::stoi(id_str),
-            State{
-                x / 1000, 
-                y / 1000, 
-                z / 1000, 
-                vx / 1000 / 365.25, 
-                vy / 1000 / 365.25, 
-                vz / 1000 / 365.25
+            State{{
+                    x / 1000, 
+                    y / 1000, 
+                    z / 1000,
+                },
+                {
+                    vx / 1000 / 365.25, 
+                    vy / 1000 / 365.25, 
+                    vz / 1000 / 365.25
+                },
+                {}
         });
     }
 
