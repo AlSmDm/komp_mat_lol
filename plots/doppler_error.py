@@ -21,7 +21,7 @@ def plot_doppler_error(F2, obs, err):
     ax2.grid(True)
 
     plt.tight_layout()
-    plt.show()
+    # plt.show()
     plt.savefig('results/doppler_error.png', dpi=300)
 
 if __name__ == '__main__':
