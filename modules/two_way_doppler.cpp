@@ -79,8 +79,8 @@ std::pair<double, Vec<6>> compute_two_way_doppler(
 
     double_double W = Tc - (round_trip_end - round_trip_start);
 
-    double_double t1s_tai = tt2tai(et2tt(t1s_et.get_double()));
-    double_double t1e_tai = tt2tai(et2tt(t1e_et.get_double()));
+    double_double t1s_tai = tt2tai(et2tt(t1s_et));
+    double_double t1e_tai = tt2tai(et2tt(t1e_et));
 
     double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W.get_double(), tr_id);
     double F = (ref_freq - I / Tc) * M2;
@@ -178,16 +178,16 @@ void doppler_check() {
         }
     }
 
-    const double_double start_et = min_et - 500.0;
-    const double_double end_et = max_et + 10.0;
+    const double start_et = (min_et - 500.0).get_double();
+    const double end_et = (max_et + 10.0).get_double();
 
     Model model;
     const double h = 10.0;
 
-    State mes0 = Model::referenceState(start_et.get_double());
+    State mes0 = Model::referenceState(start_et);
 
     std::cout << "Начало вычисления траектории MESSENGER" << std::endl;
-    cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et.get_double(), end_et.get_double(), h);
+    cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et, end_et, h);
     std::cout << "Траектория MESSENGER вычислена. Начало вычисления допплеровского сдвига и запись результатов в файл..." << std::endl;
 
     std::ofstream out("./results/doppler_summary.csv");

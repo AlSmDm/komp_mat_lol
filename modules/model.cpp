@@ -20,31 +20,32 @@ Model::Model() {
     shGravSetCoefficientS(grav, 0, 0, 0.0);
 }
 
-std::array<State, body_masses.size()> Model::get_state(double et) {
-    std::array<State, body_masses.size()> states{};
-    double state[6];
-    double lt;
-    for (std::size_t i = 0; i < body_masses.size(); ++i) {
-        spkezr_c(body_masses[i].name, et, "J2000", "NONE",
-                 "SOLAR SYSTEM BARYCENTER", state, &lt);
-        states[i] = {{state[0], state[1], state[2]},
-                     {state[3], state[4], state[5]},
-                     {}};
-    }
-    return states;
-}
+State Model::spice_state(const char* target, const char* observer, double_double et) {
+    const double t = et.get_double();
+    const double dt = (et - t).get_double();
+    double state[6], lt;
+    spkezr_c(target, t, "J2000", "NONE", observer, state, &lt);
+    for (int k = 0; k < 3; ++k)
+        state[k] = std::fma(state[k + 3], dt, state[k]);
 
-State Model::referenceState(double et) {
-    double state[6];
-    double lt;
-    spkezr_c("MESSENGER", et, "J2000", "NONE", "MERCURY", state, &lt);
     return {{state[0], state[1], state[2]},
             {state[3], state[4], state[5]},
             {}};
 }
 
+std::array<State, body_masses.size()> Model::get_state(double_double et) {
+    std::array<State, body_masses.size()> states{};
+    for (std::size_t i = 0; i < body_masses.size(); ++i)
+        states[i] = spice_state(body_masses[i].name, "SOLAR SYSTEM BARYCENTER", et);
+    return states;
+}
+
+State Model::referenceState(double_double et) {
+    return spice_state("MESSENGER", "MERCURY", et);
+}
+
 std::pair<Vec<3>, Mat<3, 3>>
-Model::comp_sun_pressure(Vec<3> pos, double et) {
+Model::comp_sun_pressure(Vec<3> pos, double_double et) {
     std::array<State, body_masses.size()> states = get_state(et);
 
     Vec<3> a = {0.0, 0.0, 0.0};
@@ -58,7 +59,6 @@ Model::comp_sun_pressure(Vec<3> pos, double et) {
     double proj = to_merc.dot(to_sun_unit);
     Vec<3> perp_vec = to_merc - proj * to_sun_unit;
     double perp_dist = perp_vec.norm();
-
 
     if (proj > 0.0 && proj < d_sun && perp_dist < RADIUS_MERCURY) {
         return {a, phi};
@@ -76,7 +76,7 @@ Model::comp_sun_pressure(Vec<3> pos, double et) {
         }
     }
 
-    return {{0.0, 0.0, 0.0}, phi};
+    return {a, phi};
 }
 
 Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
@@ -118,7 +118,7 @@ Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
     Vec<3> result = {modifications[0], modifications[1], modifications[2]};
     result = result * AU / DAY / DAY;
 
-    return {0.0, 0.0, 0.0};
+    return result;
 }
 
 std::pair<Vec<3>, Mat<3, 3>>
@@ -126,6 +126,7 @@ Model::eih(Vec<3> pos, Vec<3> vel, int index,
            const std::array<State, body_masses.size()>& states)
 {
     const int N = body_masses.size();
+
     Vec<3> first_part{0.0, 0.0, 0.0};
     double PhiA = 0.0;
     Mat<3, 3> A = {};
@@ -136,12 +137,17 @@ Model::eih(Vec<3> pos, Vec<3> vel, int index,
 
     for (int i = 0; i < N; ++i) {
         if (i == index) continue;
+
         dAB[i] = states[i].p - pos;
         rAB[i] = dAB[i].norm();
 
-        const double gm_r3 = body_masses[i].gm / (rAB[i] * rAB[i] * rAB[i]);
+        const double gm_r3 = body_masses[i].gm
+            / (rAB[i] * rAB[i] * rAB[i]);
+
         a_Newton[i] = gm_r3 * dAB[i];
+
         PhiA += body_masses[i].gm / rAB[i];
+
         first_part += a_Newton[i];
 
         const Vec<3> n = dAB[i] / rAB[i];
@@ -149,22 +155,35 @@ Model::eih(Vec<3> pos, Vec<3> vel, int index,
         for (std::size_t j = 0; j < 3; ++j) {
             for (std::size_t k = 0; k < 3; ++k) {
                 const double delta = (j == k) ? 1.0 : 0.0;
+
                 A(j, k) += gm_r3 * (delta - 3.0 * n[j] * n[k]);
             }
-        }   
+        }
     }
 
+    std::array<Vec<3>, N> a_body{};
+
     Vec<3> second_part{0.0, 0.0, 0.0};
+
     for (int i = 0; i < N; ++i) {
         if (i == index) continue;
+
         double PhiB = 0.0;
+
         for (int j = 0; j < N; ++j) {
             if (i == j) continue;
-            PhiB += body_masses[j].gm
-                  / (states[i].p - states[j].p).norm();
+
+            Vec<3> d = states[j].p - states[i].p;
+            double r = d.norm();
+
+            PhiB += body_masses[j].gm / r;
+
+            a_body[i] += d * (body_masses[j].gm / (r * r * r));
         }
+
         Vec<3> nAB = dAB[i] / rAB[i];
         double nv = nAB.dot(states[i].v);
+
         double part =
             vel.dot(vel)
             + 2.0 * states[i].v.dot(states[i].v)
@@ -172,32 +191,40 @@ Model::eih(Vec<3> pos, Vec<3> vel, int index,
             - 1.5 * nv * nv
             - 4.0 * PhiA
             - PhiB
-            + 0.5 * dAB[i].dot(a_Newton[i]);
+            + 0.5 * dAB[i].dot(a_body[i]);
+
         second_part += a_Newton[i] * part;
     }
 
     Vec<3> third_part{0.0, 0.0, 0.0};
+
     for (int i = 0; i < N; ++i) {
         if (i == index) continue;
+
         Vec<3> nAB = dAB[i] / rAB[i];
-        third_part += (vel - states[i].v)
+
+        third_part -= (vel - states[i].v)
             * (body_masses[i].gm / (rAB[i] * rAB[i])
                * nAB.dot(4.0 * vel - 3.0 * states[i].v));
     }
 
     Vec<3> fourth_part{0.0, 0.0, 0.0};
+
     for (int i = 0; i < N; ++i) {
         if (i == index) continue;
-        fourth_part += a_Newton[i] * (body_masses[i].gm / rAB[i]);
+
+        fourth_part += a_body[i] * (body_masses[i].gm / rAB[i]);
     }
 
-    return {first_part
-         + (second_part + third_part + 3.5 * fourth_part) / (C * C),
-            A
+    return {
+        first_part
+        + (second_part + third_part + 3.5 * fourth_part)
+        / (C * C),
+        A
     };
 }
 
-State Model::deriv(double et, const State& y) {
+State Model::deriv(double_double et, const State& y) {
     std::array<State, body_masses.size()> states = get_state(et);
 
     Vec<3> mes_pos_ssb = y.p + states[1].p;
@@ -213,7 +240,7 @@ State Model::deriv(double et, const State& y) {
     Vec<3> mes_acc = mes_acc_ssb - merc_acc;
     A += A_eih;
 
-    mes_acc += comp_merc_acc_mods(y.p, et);
+    mes_acc += comp_merc_acc_mods(y.p, et.get_double());
 
     auto [mes_acc_srp, A_srp] = comp_sun_pressure(mes_pos_ssb, et);
     mes_acc += mes_acc_srp;
@@ -252,7 +279,7 @@ State Model::rk8_step(double et, const State& y, double h) {
                 }
             }
         }
-        k[i] = deriv(et + RK8_c[i] * h, yn);
+        k[i] = deriv(double_double(et) + RK8_c[i] * h, yn);
     }
 
     State out = y;

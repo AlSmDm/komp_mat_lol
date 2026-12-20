@@ -31,6 +31,9 @@ double_double jd2mjd(double_double jd) {
 double_double et2tt(double_double et) {
     double state[6], lt_tt;
 
+    const double t = et.get_double();
+    const double dt = (et - t).get_double();
+
     spkez_c(
         1000000001,
         et.get_double(),
@@ -43,7 +46,7 @@ double_double et2tt(double_double et) {
 
     double_double tdb = et2jd(et);
 
-    return tdb + state[0] / DAY;
+    return tdb + std::fma(state[3], dt, state[0]) / DAY;
 }
 
 double_double tt2et(const DSN_getter& dsn, const EOP_getter& eop, double_double tt, int station_id) {
@@ -54,12 +57,15 @@ double_double tt2et(const DSN_getter& dsn, const EOP_getter& eop, double_double 
     double v = dsn_state_ter.p[2];
     
     double_double tai = tt2tai(tt);
-    double mjd = jd2mjd(tai).get_double();
+    const double_double mjd = jd2mjd(tai);
     auto [pmx, pmy, dif_tai_ut1, dx, dy] = eop.get(mjd);
     double_double ut = tai - dif_tai_ut1 * MS_TO_DAYS;
 
     auto [tt1, tt2] = tt.get_pair();
-    double dtr = iauDtdb(tt1, tt2, std::fmod(ut.get_double() + 0.5, 1.0), elong, u, v);
+    const double_double midnight = ut + 0.5;
+    double ut_fraction = (midnight - std::floor(midnight.get_double())).get_double();
+    if (ut_fraction < 0.0) ut_fraction += 1.0;
+    double dtr = iauDtdb(tt1, tt2, ut_fraction, elong, u, v);
     return jd2et(tt) + dtr;
 }
 
@@ -85,7 +91,7 @@ Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double_doub
     auto [tt1, tt2] = tt.get_pair();
     iauXy06(tt1, tt2, &CIP_x, &CIP_y);
     
-    double mjd = jd2mjd(tai).get_double();
+    const double_double mjd = jd2mjd(tai);
     auto [pmx, pmy, dif_tai_ut1, dx, dy] = eop.get(mjd);
     CIP_x += dx * DMAS2R;
     CIP_y += dy * DMAS2R;
@@ -107,19 +113,8 @@ Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double_doub
     double dsn_state_cel[3] = {0.0, 0.0, 0.0};
     iauTrxp(C2T, dsn_state_arr, dsn_state_cel);
 
-    double state_tt[6];
-    double lt_tt;
-    spkezr_c("EARTH",
-             et.get_double(),
-             "J2000",
-             "NONE",
-             "SOLAR SYSTEM BARYCENTER",
-             state_tt,
-             &lt_tt);
-
-    return {dsn_state_cel[0] + state_tt[0],
-            dsn_state_cel[1] + state_tt[1],
-            dsn_state_cel[2] + state_tt[2]};
+    const State earth = Model::spice_state("EARTH", "SOLAR SYSTEM BARYCENTER", et);
+    return earth.p + Vec<3>{dsn_state_cel[0], dsn_state_cel[1], dsn_state_cel[2]};
 }
 
 LightTimeResult solve_light_time(const EOP_getter& eop,
@@ -132,14 +127,14 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
                            int max_iter)
 {
     Vec<3> dsn_pos3 = get_dsn_ssb_pos(eop, dsn, t3, reciever_id);
-    auto states3 = Model::get_state(t3.get_double());
+    auto states3 = Model::get_state(t3);
     
     double_double tau23 = 0.0;
     int downlink_iter = 0;
     for (; downlink_iter < max_iter; ++downlink_iter) {
         double_double t2 = t3 - tau23;
-        auto states2 = Model::get_state(t2.get_double());
-        Vec<3> mes_pos = mes_states.get(t2.get_double()).p + states2[MERCURY].p;
+        auto states2 = Model::get_state(t2);
+        Vec<3> mes_pos = mes_states.get(t2).p + states2[MERCURY].p;
         double_double tau23_new = (mes_pos - dsn_pos3).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
@@ -166,14 +161,15 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     }
 
     double_double t2 = t3 - tau23;
-    auto states2 = Model::get_state(t2.get_double());
-    Vec<3> mes_pos2 = mes_states.get(t2.get_double()).p + states2[MERCURY].p;
+    auto states2 = Model::get_state(t2);
+    const State node2 = mes_states.get(t2);
+    Vec<3> mes_pos2 = node2.p + states2[MERCURY].p;
 
     double_double tau12 = 0.0;
     int uplink_iter = 0;
     for (; uplink_iter < max_iter; ++uplink_iter) {
         double_double t1 = t2 - tau12;
-        auto states1 = Model::get_state(t1.get_double());
+        auto states1 = Model::get_state(t1);
         Vec<3> dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
         double_double tau12_new = (mes_pos2 - dsn_pos1).norm() / C;
         
@@ -202,7 +198,7 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
 
     double_double t1 = t2 - tau12;
 
-    Vec<3> v2 = mes_states.get(t2.get_double()).v + states2[MERCURY].v;
+    Vec<3> v2 = node2.v + states2[MERCURY].v;
 
     Vec<3> n23 = mes_pos2 - dsn_pos3;
     n23 = n23 / n23.norm();
@@ -217,8 +213,6 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
 
     double denom23 = C + n23.dot(v2);
     double denom12 = C - n12.dot(v1);
-
-    State node2 = mes_states.get(t2.get_double());
 
     LightTimeResult result = {};
     result.t1 = t1;
@@ -301,7 +295,7 @@ void light_time_check() {
         }
     }
 
-    double et_start = (jd2et(min_jdb) - 500.0).get_double();
+    double et_start = (jd2et(2455642.78)).get_double();
     double et_end = (jd2et(max_jdb) + 500.0).get_double();
     State mes0 = Model::referenceState(et_start);
 

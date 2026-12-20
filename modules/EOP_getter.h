@@ -12,7 +12,7 @@ private:
 public:
     EOP_getter() = default;
     void initialize(const std::string& filename);
-    std::array<double, 5> get(double mjd_query) const;
+    std::array<double, 5> get(double_double mjd_query) const;
 };
 
 #endif

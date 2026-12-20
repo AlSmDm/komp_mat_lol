@@ -17,7 +17,7 @@ double_double tt2et(const DSN_getter& dsn, const EOP_getter& eop, double_double 
 double_double tt2tai(double_double tt);
 double_double tai2tt(double_double tai);
 
-Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int station_id);
+Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double_double et, int station_id);
 
 struct LightTimeResult {
     double_double t1{};
