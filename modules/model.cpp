@@ -118,7 +118,7 @@ Vec<3> Model::comp_merc_acc_mods(Vec<3> pos, double et) {
     Vec<3> result = {modifications[0], modifications[1], modifications[2]};
     result = result * AU / DAY / DAY;
 
-    return result;
+    return {result};
 }
 
 std::pair<Vec<3>, Mat<3, 3>>

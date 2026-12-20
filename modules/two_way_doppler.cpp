@@ -63,26 +63,26 @@ std::pair<double, Vec<6>> compute_two_way_doppler(
         int rec_id,
         int tr_id)
 {
-    double t3e_et = t3 + Tc / 2.0;
-    double t3s_et = t3 - Tc / 2.0;
+    double_double t3e_et = t3 + Tc / 2.0;
+    double_double t3s_et = t3 - Tc / 2.0;
 
     LightTimeResult end = solve_light_time(
         eop, dsn, states, rec_id, tr_id, t3e_et);
     LightTimeResult start = solve_light_time(
         eop, dsn, states, rec_id, tr_id, t3s_et);
 
-    double t1s_et = start.t1;
-    double t1e_et = end.t1;
+    double_double t1s_et = start.t1;
+    double_double t1e_et = end.t1;
 
-    double round_trip_start = start.tau12 + start.tau23;
-    double round_trip_end = end.tau12 + end.tau23;
+    double_double round_trip_start = start.tau12 + start.tau23;
+    double_double round_trip_end = end.tau12 + end.tau23;
 
-    double W = Tc - (round_trip_end - round_trip_start);
+    double_double W = Tc - (round_trip_end - round_trip_start);
 
-    double_double t1s_tai = tt2tai(et2tt(t1s_et));
-    double_double t1e_tai = tt2tai(et2tt(t1e_et));
+    double_double t1s_tai = tt2tai(et2tt(t1s_et.get_double()));
+    double_double t1e_tai = tt2tai(et2tt(t1e_et.get_double()));
 
-    double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W, tr_id);
+    double I = integrate_ramps(ramps, t1s_tai, t1e_tai, W.get_double(), tr_id);
     double F = (ref_freq - I / Tc) * M2;
 
     double f_e = ramps.frequency_at(tr_id, t1e_tai);
