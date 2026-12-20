@@ -285,7 +285,7 @@ void light_time_check() {
     DSN_getter dsn;
     dsn.initialize(STATIONS_FILE);
 
-    const double h = 5.0;
+    const double h = 60.0;
     Model model;
 
     std::vector<std::pair<double_double, int>> lt_t3 = load_lt_t3();

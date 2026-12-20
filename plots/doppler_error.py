@@ -1,25 +1,27 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use('QtAgg')
 import pandas as pd
 
 def plot_doppler_error(F2, obs, err):
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10))
 
-    ax1.plot(np.arange(len(F2)), F2, label='F2')
-    ax1.plot(np.arange(len(obs)), obs, label='obs')
+    ax1.scatter(np.arange(len(F2)), F2, s=1, label='F2')
+    ax1.scatter(np.arange(len(obs)), obs, s=1, label='obs')
     ax1.set_ylabel('Частота, Гц')
     ax1.set_title('Сравнение ramped two-way doppler')
     ax1.legend()
     ax1.grid(True)
 
-    ax2.plot(np.arange(len(err)), err)
-    ax2.axhline(0, color='k', lw=0.5)
+    ax2.scatter(np.arange(len(err)), err, s=1)
     ax2.set_xlabel('Индекс наблюдения')
     ax2.set_ylabel('Погрешность F − obs, Гц')
     ax2.set_title('Невязки доплера')
     ax2.grid(True)
 
     plt.tight_layout()
+    plt.show()
     plt.savefig('results/doppler_error.png', dpi=300)
 
 if __name__ == '__main__':

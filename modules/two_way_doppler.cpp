@@ -57,7 +57,7 @@ std::pair<double, Vec<6>> compute_two_way_doppler(
         const DSN_getter& dsn,
         const cubic_spline<State>& states,
         const ramp_reader& ramps,
-        double t3,
+        double_double t3,
         double Tc,
         double ref_freq,
         int rec_id,
@@ -125,7 +125,7 @@ std::vector<Observation> load_observations(const EOP_getter &eop,
         }
 
         double_double t3_tai(t3_1, t3_2);
-        double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id).get_double();
+        double_double t3_et = tt2et(dsn, eop, tai2tt(t3_tai), recv_id);
 
         Observation o;
         o.t3_et = t3_et;
@@ -137,7 +137,7 @@ std::vector<Observation> load_observations(const EOP_getter &eop,
 
         if (std::abs(o.obs) > 1.0e6) {
             std::cerr << "load_observations: outlier obs="
-                      << o.obs << " at t3_et=" << o.t3_et << "\n";
+                      << o.obs << " at t3_et=" << o.t3_et.get_double() << "\n";
             continue;
         }
 
@@ -160,31 +160,34 @@ void doppler_check() {
     ramp_reader ramps;
     ramps.initialize(RAMP_FILE);
 
-    std::vector<Observation> observations =
-        load_observations(eop, dsn);
+    std::vector<Observation> observations = load_observations(eop, dsn);
 
     if (observations.empty()) {
         throw std::runtime_error("doppler_check: no valid observations");
     }
 
-    double min_et = observations.front().t3_et;
-    double max_et = observations.front().t3_et;
+    double_double min_et = observations.front().t3_et;
+    double_double max_et = observations.front().t3_et;
 
     for (const auto& ob : observations) {
-        min_et = std::min(min_et, ob.t3_et);
-        max_et = std::max(max_et, ob.t3_et);
+        if (ob.t3_et < min_et) {
+            min_et = ob.t3_et;
+        }
+        if (ob.t3_et > max_et) {
+            max_et = ob.t3_et;
+        }
     }
 
-    const double start_et = min_et - 500.0;
-    const double end_et = max_et + 10.0;
+    const double_double start_et = min_et - 500.0;
+    const double_double end_et = max_et + 10.0;
 
     Model model;
-    const double h = 60.0;
+    const double h = 10.0;
 
-    State mes0 = Model::referenceState(start_et);
+    State mes0 = Model::referenceState(start_et.get_double());
 
     std::cout << "Начало вычисления траектории MESSENGER" << std::endl;
-    cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et, end_et, h);
+    cubic_spline<State> mes_states = model.build_state_spline(mes0, start_et.get_double(), end_et.get_double(), h);
     std::cout << "Траектория MESSENGER вычислена. Начало вычисления допплеровского сдвига и запись результатов в файл..." << std::endl;
 
     std::ofstream out("./results/doppler_summary.csv");
