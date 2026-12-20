@@ -10,7 +10,7 @@
 #include <vector>
 
 struct Observation {
-    double t3_et;
+    double_double t3_et;
     double Tc;
     double ref_freq;
     double obs;

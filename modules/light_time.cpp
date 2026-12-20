@@ -28,12 +28,12 @@ double_double jd2mjd(double_double jd) {
     return jd - 2400000.5;
 }
 
-double_double et2tt(double et) {
+double_double et2tt(double_double et) {
     double state[6], lt_tt;
 
     spkez_c(
         1000000001,
-        et,
+        et.get_double(),
         "J2000",
         "NONE",
         1000000000,
@@ -77,8 +77,8 @@ double_double tai2tt(double_double tai) {
     return {tt1, tt2};
 }
 
-Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, int station_id) {
-    double_double tt = et2tt(et);    
+Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double_double et, int station_id) {
+    double_double tt = et2tt(et);
     double_double tai = tt2tai(tt);
     
     double CIP_x, CIP_y;
@@ -110,7 +110,7 @@ Vec<3> get_dsn_ssb_pos(const EOP_getter& eop, const DSN_getter& dsn, double et, 
     double state_tt[6];
     double lt_tt;
     spkezr_c("EARTH",
-             et,
+             et.get_double(),
              "J2000",
              "NONE",
              "SOLAR SYSTEM BARYCENTER",
@@ -127,20 +127,20 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
                            const cubic_spline<State>& mes_states,
                            int reciever_id,
                            int transmitter_id,
-                           double t3,
-                           double tol,
+                           double_double t3,
+                           double_double tol,
                            int max_iter)
 {
     Vec<3> dsn_pos3 = get_dsn_ssb_pos(eop, dsn, t3, reciever_id);
-    auto states3 = Model::get_state(t3);
+    auto states3 = Model::get_state(t3.get_double());
     
-    double tau23 = 0.0;
+    double_double tau23 = 0.0;
     int downlink_iter = 0;
     for (; downlink_iter < max_iter; ++downlink_iter) {
-        double t2 = t3 - tau23;
-        auto states2 = Model::get_state(t2);
-        Vec<3> mes_pos = mes_states.get(t2).p + states2[MERCURY].p;
-        double tau23_new = (mes_pos - dsn_pos3).norm() / C;
+        double_double t2 = t3 - tau23;
+        auto states2 = Model::get_state(t2.get_double());
+        Vec<3> mes_pos = mes_states.get(t2.get_double()).p + states2[MERCURY].p;
+        double_double tau23_new = (mes_pos - dsn_pos3).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
             double gm = body_masses[i].gm;
@@ -151,31 +151,31 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
             Vec<3> r23 = r3 - r2;
             
             double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
-            double rel = (2.0 * gm / (C * C * C)) * std::log(
+            double_double rel = (2.0 * gm / (C * C * C)) * std::log(
                 (r3.norm() + r2.norm() + r23.norm() + term) /
                 (r2.norm() + r3.norm() - r23.norm() + term)
             );
             tau23_new += rel;
         }
         
-        if (std::abs(tau23_new - tau23) < tol) {
+        if (abs(tau23_new - tau23) < tol) {
             tau23 = tau23_new;
             break;
         }
         tau23 = tau23_new;
     }
 
-    double t2 = t3 - tau23;
-    auto states2 = Model::get_state(t2);
-    Vec<3> mes_pos2 = mes_states.get(t2).p + states2[MERCURY].p;
+    double_double t2 = t3 - tau23;
+    auto states2 = Model::get_state(t2.get_double());
+    Vec<3> mes_pos2 = mes_states.get(t2.get_double()).p + states2[MERCURY].p;
 
-    double tau12 = 0.0;
+    double_double tau12 = 0.0;
     int uplink_iter = 0;
     for (; uplink_iter < max_iter; ++uplink_iter) {
-        double t1 = t2 - tau12;
-        auto states1 = Model::get_state(t1);
+        double_double t1 = t2 - tau12;
+        auto states1 = Model::get_state(t1.get_double());
         Vec<3> dsn_pos1 = get_dsn_ssb_pos(eop, dsn, t1, transmitter_id);
-        double tau12_new = (mes_pos2 - dsn_pos1).norm() / C;
+        double_double tau12_new = (mes_pos2 - dsn_pos1).norm() / C;
         
         for (std::size_t i = 0; i < body_masses.size(); ++i) {
             double gm = body_masses[i].gm;
@@ -186,23 +186,23 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
             Vec<3> r12 = r2 - r1;
             
             double term = (i == 0) ? (2.0 * gm / (C * C)) : 0.0;
-            double rel = (2.0 * gm / (C * C * C)) * std::log(
+            double_double rel = (2.0 * gm / (C * C * C)) * std::log(
                 (r2.norm() + r1.norm() + r12.norm() + term) /
                 (r1.norm() + r2.norm() - r12.norm() + term)
             );
             tau12_new += rel;
         }
         
-        if (std::abs(tau12_new - tau12) < tol) {
+        if (abs(tau12_new - tau12) < tol) {
             tau12 = tau12_new;
             break;
         }
         tau12 = tau12_new;
     }
 
-    double t1 = t2 - tau12;
+    double_double t1 = t2 - tau12;
 
-    Vec<3> v2 = mes_states.get(t2).v + states2[MERCURY].v;
+    Vec<3> v2 = mes_states.get(t2.get_double()).v + states2[MERCURY].v;
 
     Vec<3> n23 = mes_pos2 - dsn_pos3;
     n23 = n23 / n23.norm();
@@ -218,7 +218,7 @@ LightTimeResult solve_light_time(const EOP_getter& eop,
     double denom23 = C + n23.dot(v2);
     double denom12 = C - n12.dot(v1);
 
-    State node2 = mes_states.get(t2);
+    State node2 = mes_states.get(t2.get_double());
 
     LightTimeResult result = {};
     result.t1 = t1;
@@ -285,7 +285,7 @@ void light_time_check() {
     DSN_getter dsn;
     dsn.initialize(STATIONS_FILE);
 
-    const double h = 5.0;
+    const double h = 60.0;
     Model model;
 
     std::vector<std::pair<double_double, int>> lt_t3 = load_lt_t3();
@@ -309,7 +309,6 @@ void light_time_check() {
     cubic_spline<State> mes_states = model.build_state_spline(mes0, et_start, et_end, h);
     std::cout << "Вычисление траектории окончено. Вычисление Light-Time и запись в файл..." << std::endl;
 
-    std::cout << "Start writing..." << std::endl;
     {
         std::ofstream csv("./results/light_time_summary.csv");
         if (!csv.is_open()) {
@@ -323,11 +322,11 @@ void light_time_check() {
             auto [t3_jdb, station_id] = lt_t3[i];
             double_double t3 = jd2et(t3_jdb);
 
-            auto result = solve_light_time(eop, dsn, mes_states, station_id, station_id, t3.get_double());
+            auto result = solve_light_time(eop, dsn, mes_states, station_id, station_id, t3);
 
             csv << t3_jdb.get_double() << ","
-                << result.tau23 << ","
-                << result.tau12 << ","
+                << result.tau23.get_double() << ","
+                << result.tau12.get_double() << ","
                 << station_id << "\n";
         }
     }
