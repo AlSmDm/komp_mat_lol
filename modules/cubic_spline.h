@@ -1,6 +1,7 @@
 #ifndef CUBICSPLINE_H
 #define CUBICSPLINE_H
 
+#include "double_double.h"
 #include <vector>
 #include <array>
 #include <algorithm>
@@ -114,11 +115,12 @@ public:
         is_built = true;
     }
 
-    T get(double x) const {
+    T get(double_double x) const {
         if (!is_built) throw std::runtime_error("cubic_spline is not built");
         if (x_.empty()) return T{};
 
         auto it = std::lower_bound(x_.begin(), x_.end(), x);
+        if (it == x_.begin() && x == x_.front()) return a_.front();
         if (it == x_.begin()) {
             throw std::runtime_error("cubic_spline out of lower bound");
         }
@@ -127,7 +129,7 @@ public:
         }
 
         std::size_t i = static_cast<std::size_t>(std::distance(x_.begin(), it) - 1);
-        double dx = x - x_[i];
+        const double dx = (x - x_[i]).get_double();
         return a_[i] + b_[i] * dx + c_[i] * (dx * dx) + d_[i] * (dx * dx * dx);
     }
 };

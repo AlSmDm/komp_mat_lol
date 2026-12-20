@@ -33,7 +33,7 @@ void EOP_getter::initialize(const std::string& filename) {
     initialized_ = true;
 }
 
-std::array<double, 5> EOP_getter::get(double mjd_query) const {
+std::array<double, 5> EOP_getter::get(double_double mjd_query) const {
     if (!initialized_) {
         throw std::runtime_error("EOP_getter: not initialized\n");
     }

@@ -144,16 +144,16 @@ void run_inverse_fit()
         throw std::runtime_error("no observations");
     }
 
-    double t3_min = obs.front().t3_et;
-    double t3_max = obs.front().t3_et;
+    double_double t3_min = obs.front().t3_et;
+    double_double t3_max = obs.front().t3_et;
     for (const auto &o : obs)
     {
         t3_min = std::min(t3_min, o.t3_et);
         t3_max = std::max(t3_max, o.t3_et);
     }
 
-    double et0 = t3_min - 3000.0;
-    double et_max = t3_max + 100.0;
+    double et0 = (t3_min - 3000.0).get_double();
+    double et_max = (t3_max + 100.0).get_double();
     double h = 30.0;
 
     Model model;
@@ -188,10 +188,10 @@ void run_inverse_fit()
 
         {
             std::ofstream csv("results/fit_iter_" + std::to_string(iter) + "_residuals.csv");
-            csv << std::setprecision(15);
+            csv << std::setprecision(17);
             csv << "t3_et,residual\n";
             for (std::size_t i = 0; i < n; ++i)
-                csv << obs[i].t3_et << "," << r[i] << "\n";
+                csv << obs[i].t3_et.get_double() << "," << r[i] << "\n";
         }
 
         Mat<6, 6> JTJ{};
