@@ -44,11 +44,23 @@ void double_double::normalize() {
     lo = result.second;
 }
 
-double_double double_double::operator+(const double_double& other) const {
+double_double& double_double::operator+=(const double_double& other) {
     auto [s, e] = two_sum(hi, other.hi);
     e += lo + other.lo;
-    auto [hi, lo] = two_sum(s, e);
-    return {hi, lo, false};
+    auto [s_, e_] = two_sum(s, e);
+    hi = s_;
+    lo = e_;
+}
+
+double_double& double_double::operator-=(const double_double& other) {
+    double_double neg_other = -other;
+    *this += neg_other;
+}
+
+double_double double_double::operator+(const double_double& other) const {
+    double_double result = *this;
+    result += other;
+    return result;
 }
 
 double_double double_double::operator-() const {
@@ -66,6 +78,26 @@ double_double double_double::operator*(const double_double& other) const {
     auto [h, l] = two_sum(p, e);
     e = l + lo * other.lo;
     return {h, e};
+}
+
+double_double operator*(const double left, const double_double& right) {
+    double_double left_dd = left;
+    return left * right;
+}
+
+double_double operator*(const double_double& left, const double right) {
+    double_double right_dd = right;
+    return left * right;
+}
+
+double_double operator+(const double left, const double_double& right) {
+    double_double left_dd = left;
+    return left + right;
+}
+
+double_double operator+(const double_double& left, const double right) {
+    double_double right_dd = right;
+    return left + right;
 }
 
 double_double double_double::operator/(const double_double& other) const {
