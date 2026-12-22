@@ -39,7 +39,7 @@ Vec<6> gauss_jordan(Mat<6, 6> A, Vec<6> b) {
         double d = A(i, i);
 
         if (std::abs(d) < 1e-30) {
-            throw std::runtime_error("solve6: singular matrix");
+            throw std::runtime_error("gauss_jordan: singular matrix");
         }
 
         for (int c = i; c < 6; ++c) {
@@ -154,7 +154,7 @@ void run_inverse_fit()
 
     double et0 = (t3_min - 3000.0).get_double();
     double et_max = (t3_max + 100.0).get_double();
-    double h = 30.0;
+    double h = 1.0;
 
     Model model;
     State mes0 = Model::referenceState(et0);

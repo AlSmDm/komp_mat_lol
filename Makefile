@@ -2,6 +2,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Ilibs -Imodules -Ilibs/cspice/include/
 LDLIBS :=  ~/lib/libsofa_c.a ./libs/SHTOOLS/lib/libSHTOOLS.a -lfftw3 -llapack -lblas -lgfortran ./libs/cspice/lib/cspice.a -lm
 
 OBJ_DIR := build
+RES_DIR := results
 BIN := kompmat
 
 SRCS := main.cpp \
@@ -11,6 +12,7 @@ SRCS := main.cpp \
 		modules/double_double.cpp \
 		modules/DSN_getter.cpp \
 		modules/ramp_reader.cpp \
+		modules/inverse_fit.cpp \
 		modules/two_way_doppler.cpp \
         libs/grav.cpp
 
@@ -27,6 +29,9 @@ REQUIREMENTS := requirements.txt
 
 all: $(BIN)
 
+$(RES_DIR):
+	mkdir -p $(RES_DIR)
+
 $(BIN): $(OBJS)
 	g++ $(CXXFLAGS) $(LDFLAGS) $^ -o $@ $(LDLIBS)
 
@@ -36,7 +41,7 @@ $(OBJ_DIR)/%.o: %.cpp
 
 -include $(DEPS)
 
-run: $(BIN)
+run: $(RES_DIR) $(BIN)
 	./$(BIN)
 
 debug: CXXFLAGS += -g -O0 -DDEBUG
@@ -46,7 +51,7 @@ clean:
 	rm -rf $(OBJ_DIR) $(BIN)
 
 fullclean:
-	rm -rf $(OBJ_DIR) $(BIN) *.csv *.png
+	rm -rf $(OBJ_DIR) $(BIN)  $(RES_DIR)
 
 $(VENV)/bin/python:
 	$(PYTHON) -m venv $(VENV)
@@ -60,11 +65,11 @@ venv: $(VENV)/.requirements-installed
 
 plots: venv
 	-$(VENV_PYTHON) plots/model_error.py
-	echo "\n"
+	@echo "\n"
 	-$(VENV_PYTHON) plots/light_time_error.py
-	echo "\n"
+	@echo "\n"
 	-$(VENV_PYTHON) plots/doppler_error.py
-	echo "\n"
+	@echo "\n"
 	-$(VENV_PYTHON) plots/plot_fit.py
 
 clean-venv:
